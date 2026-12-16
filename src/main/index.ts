@@ -1,0 +1,482 @@
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, shell, Tray } from 'electron'
+import { existsSync } from 'fs'
+import { join } from 'path'
+import { pathToFileURL } from 'url'
+import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
+import { applyStreamSwitch, closeOngoingTraces, parseStreamInput } from '@shared/streamParser'
+import { getNowMinutes, toDateKey } from '@shared/time'
+import type { AppBootstrap, AppSettings, Category, DayRecord, ExportRequest } from '@shared/types'
+import { synthesizeAIReflection } from './aiService'
+import { readVaultPointer, writeVaultPointer } from './appConfig'
+import { VaultService } from './vaultService'
+
+// Register custom local-only media protocol before app ready
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'daymark-media',
+    privileges: {
+      secure: true,
+      standard: true,
+      supportFetchAPI: true,
+      corsEnabled: true
+    }
+  }
+])
+
+let mainWindow: BrowserWindow | null = null
+let quickTraceWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+let vaultService: VaultService | null = null
+let cachedSettings: AppSettings = DEFAULT_SETTINGS
+let isQuitting = false
+
+function getAssetPath(fileName: string): string {
+  if (app.isPackaged) {
+    return join(process.resourcesPath, 'app.asar.unpacked', 'build', fileName)
+  }
+  return join(app.getAppPath(), 'build', fileName)
+}
+
+function getIconPath(fileName: string): string {
+  const direct = join(app.getAppPath(), 'build', fileName)
+  if (existsSync(direct)) return direct
+  return getAssetPath(fileName)
+}
+
+function getDefaultVaultPath(): string {
+  return join(app.getPath('documents'), 'DaymarkVault')
+}
+
+function broadcastVaultChanged(date?: string): void {
+  const payload = { date }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('daymark:vault-changed', payload)
+  }
+  if (quickTraceWindow && !quickTraceWindow.isDestroyed()) {
+    quickTraceWindow.webContents.send('daymark:vault-changed', payload)
+  }
+}
+
+function loadRendererRoute(win: BrowserWindow, hash = ''): void {
+  if (process.env.ELECTRON_RENDERER_URL) {
+    const url = hash ? `${process.env.ELECTRON_RENDERER_URL}#${hash}` : process.env.ELECTRON_RENDERER_URL
+    void win.loadURL(url)
+  } else {
+    const htmlPath = join(__dirname, '../renderer/index.html')
+    void win.loadFile(htmlPath, hash ? { hash } : undefined)
+  }
+}
+
+function createMainWindow(): BrowserWindow {
+  const bg = cachedSettings.theme === 'obsidian' ? '#0E0F11' : '#F7F5F0'
+  const win = new BrowserWindow({
+    width: 1340,
+    height: 860,
+    minWidth: 980,
+    minHeight: 660,
+    frame: false,
+    backgroundColor: bg,
+    icon: getIconPath('icon.png'),
+    show: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  })
+
+  win.once('ready-to-show', () => {
+    win.show()
+  })
+
+  win.on('close', (e) => {
+    if (!isQuitting && cachedSettings.closeToTray) {
+      e.preventDefault()
+      win.hide()
+    }
+  })
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      void shell.openExternal(url)
+    }
+    return { action: 'deny' }
+  })
+
+  loadRendererRoute(win)
+  return win
+}
+
+function createQuickTraceWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 580,
+    height: 230,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  })
+
+  win.on('blur', () => {
+    if (win.isVisible()) {
+      win.hide()
+    }
+  })
+
+  loadRendererRoute(win, 'quick-trace')
+  return win
+}
+
+function toggleQuickTraceWindow(): void {
+  if (!vaultService) {
+    showMainWindow()
+    return
+  }
+  if (!quickTraceWindow || quickTraceWindow.isDestroyed()) {
+    quickTraceWindow = createQuickTraceWindow()
+  }
+  if (quickTraceWindow.isVisible()) {
+    quickTraceWindow.hide()
+  } else {
+    quickTraceWindow.center()
+    quickTraceWindow.show()
+    quickTraceWindow.focus()
+    quickTraceWindow.webContents.send('daymark:vault-changed', { date: toDateKey() })
+  }
+}
+
+function showMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createMainWindow()
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function registerHotkey(hotkey: string): void {
+  globalShortcut.unregisterAll()
+  if (!hotkey.trim()) return
+  try {
+    globalShortcut.register(hotkey, () => {
+      toggleQuickTraceWindow()
+    })
+  } catch (err) {
+    console.warn(`Could not register global hotkey "${hotkey}":`, err)
+  }
+}
+
+function setupTray(): void {
+  const iconFile = getIconPath('tray.png')
+  const img = existsSync(iconFile)
+    ? nativeImage.createFromPath(iconFile).resize({ width: 16, height: 16 })
+    : nativeImage.createEmpty()
+
+  tray = new Tray(img)
+  tray.setToolTip('Daymark — Quiet markers of a life in motion')
+  tray.on('click', () => {
+    if (mainWindow && mainWindow.isVisible()) {
+      mainWindow.focus()
+    } else {
+      showMainWindow()
+    }
+  })
+
+  const refreshTrayMenu = (): void => {
+    const menu = Menu.buildFromTemplate([
+      { label: 'Open Daymark', click: () => showMainWindow() },
+      {
+        label: `Quick Trace (${cachedSettings.globalHotkey || 'Alt+Shift+Space'})`,
+        click: () => toggleQuickTraceWindow()
+      },
+      { type: 'separator' },
+      {
+        label: 'Open Vault Folder',
+        enabled: Boolean(vaultService),
+        click: () => {
+          if (vaultService) void shell.openPath(vaultService.getVaultPath())
+        }
+      },
+      { type: 'separator' },
+      {
+        label: 'Quit Daymark',
+        click: () => {
+          isQuitting = true
+          app.quit()
+        }
+      }
+    ])
+    tray?.setContextMenu(menu)
+  }
+
+  refreshTrayMenu()
+}
+
+async function hydrateVaultFromPointer(): Promise<void> {
+  const pointer = await readVaultPointer(app.getPath('userData'))
+  if (pointer.vaultPath && existsSync(pointer.vaultPath)) {
+    vaultService = new VaultService(pointer.vaultPath)
+    await vaultService.ensureVaultStructure()
+    cachedSettings = await vaultService.loadSettings()
+  } else {
+    vaultService = null
+    cachedSettings = DEFAULT_SETTINGS
+  }
+}
+
+async function getBootstrapPayload(): Promise<AppBootstrap> {
+  const defaultVaultPath = getDefaultVaultPath()
+  if (!vaultService) {
+    return {
+      vaultPath: null,
+      defaultVaultPath,
+      hasExistingData: false,
+      categories: DEFAULT_CATEGORIES,
+      settings: DEFAULT_SETTINGS,
+      availableDates: []
+    }
+  }
+  const [categories, settings, availableDates] = await Promise.all([
+    vaultService.loadCategories(),
+    vaultService.loadSettings(),
+    vaultService.listDates()
+  ])
+  cachedSettings = settings
+  return {
+    vaultPath: vaultService.getVaultPath(),
+    defaultVaultPath,
+    hasExistingData: availableDates.length > 0,
+    categories,
+    settings,
+    availableDates
+  }
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle('daymark:get-bootstrap', async () => getBootstrapPayload())
+
+  ipcMain.handle('daymark:select-vault-folder', async () => {
+    const win = mainWindow || BrowserWindow.getFocusedWindow()
+    const res = await dialog.showOpenDialog(win ?? undefined!, {
+      title: 'Choose Daymark Local Vault Folder',
+      defaultPath: vaultService?.getVaultPath() || getDefaultVaultPath(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || res.filePaths.length === 0) return null
+    return res.filePaths[0]
+  })
+
+  ipcMain.handle('daymark:initialize-vault', async (_e, targetPath: string, seedSample: boolean) => {
+    const svc = new VaultService(targetPath)
+    await svc.ensureVaultStructure()
+    if (seedSample) {
+      await svc.seedSampleArchive()
+    }
+    vaultService = svc
+    await writeVaultPointer(app.getPath('userData'), svc.getVaultPath())
+    const bootstrap = await getBootstrapPayload()
+    registerHotkey(bootstrap.settings.globalHotkey)
+    broadcastVaultChanged()
+    return bootstrap
+  })
+
+  ipcMain.handle('daymark:open-vault-in-explorer', async () => {
+    if (vaultService) {
+      await shell.openPath(vaultService.getVaultPath())
+    }
+  })
+
+  ipcMain.handle('daymark:load-day', async (_e, date: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    return vaultService.loadDay(date)
+  })
+
+  ipcMain.handle('daymark:load-days-range', async (_e, startDate: string, endDate: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    return vaultService.loadDaysRange(startDate, endDate)
+  })
+
+  ipcMain.handle('daymark:load-year-days', async (_e, year: number) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    return vaultService.loadYearDays(year)
+  })
+
+  ipcMain.handle('daymark:save-day', async (_e, day: DayRecord) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const saved = await vaultService.saveDay(day)
+    broadcastVaultChanged(saved.date)
+    return saved
+  })
+
+  ipcMain.handle('daymark:list-dates', async () => {
+    if (!vaultService) return []
+    return vaultService.listDates()
+  })
+
+  ipcMain.handle('daymark:submit-quick-trace', async (_e, input: string, fallbackCategoryId?: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const todayKey = toDateKey()
+    const [day, categories] = await Promise.all([
+      vaultService.loadDay(todayKey),
+      vaultService.loadCategories()
+    ])
+    const nowMin = getNowMinutes()
+    const parsed = parseStreamInput(input, categories, nowMin, fallbackCategoryId)
+    const nextTraces = applyStreamSwitch(day.traces, parsed, {
+      isToday: true,
+      source: 'quick-trace'
+    })
+    const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
+    broadcastVaultChanged(todayKey)
+    return saved
+  })
+
+  ipcMain.handle('daymark:stop-ongoing-trace', async () => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const todayKey = toDateKey()
+    const day = await vaultService.loadDay(todayKey)
+    const nextTraces = closeOngoingTraces(day.traces, getNowMinutes())
+    const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
+    broadcastVaultChanged(todayKey)
+    return saved
+  })
+
+  ipcMain.handle('daymark:save-categories', async (_e, categories: Category[]) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const saved = await vaultService.saveCategories(categories)
+    broadcastVaultChanged()
+    return saved
+  })
+
+  ipcMain.handle('daymark:save-settings', async (_e, settings: AppSettings) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const saved = await vaultService.saveSettings(settings)
+    cachedSettings = saved
+    registerHotkey(saved.globalHotkey)
+    broadcastVaultChanged()
+    return saved
+  })
+
+  ipcMain.handle('daymark:pick-and-attach-media', async (_e, date: string, traceId: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const win = mainWindow || BrowserWindow.getFocusedWindow()
+    const res = await dialog.showOpenDialog(win ?? undefined!, {
+      title: 'Attach Photo or Screenshot to Trace',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
+    })
+    if (res.canceled || res.filePaths.length === 0) return []
+    const attachments = []
+    for (const fp of res.filePaths) {
+      attachments.push(await vaultService.importMediaFile(date, traceId, fp))
+    }
+    return attachments
+  })
+
+  ipcMain.handle(
+    'daymark:save-pasted-image',
+    async (_e, date: string, traceId: string, dataUrl: string, ext?: string) => {
+      if (!vaultService) throw new Error('Vault not initialized')
+      return vaultService.savePastedImage(date, traceId, dataUrl, ext)
+    }
+  )
+
+  ipcMain.handle('daymark:delete-attachment', async (_e, relPath: string) => {
+    if (!vaultService) return
+    await vaultService.deleteAttachment(relPath)
+  })
+
+  ipcMain.handle('daymark:search-vault', async (_e, query: string) => {
+    if (!vaultService) return []
+    return vaultService.searchVault(query)
+  })
+
+  ipcMain.handle('daymark:export-archive', async (_e, req: ExportRequest) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const res = await vaultService.exportArchive(req)
+    shell.showItemInFolder(res.filePath)
+    return res
+  })
+
+  ipcMain.handle('daymark:generate-ai-reflection', async (_e, days: DayRecord[], rangeLabel: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const [settings, categories] = await Promise.all([
+      vaultService.loadSettings(),
+      vaultService.loadCategories()
+    ])
+    return synthesizeAIReflection(settings.ai, days, categories, rangeLabel)
+  })
+
+  // Window controls
+  ipcMain.handle('daymark:window-minimize', () => {
+    mainWindow?.minimize()
+  })
+  ipcMain.handle('daymark:window-toggle-maximize', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMaximized()) mainWindow.unmaximize()
+    else mainWindow.maximize()
+  })
+  ipcMain.handle('daymark:window-close', () => {
+    mainWindow?.close()
+  })
+  ipcMain.handle('daymark:hide-quick-trace', () => {
+    quickTraceWindow?.hide()
+  })
+  ipcMain.handle('daymark:open-quick-trace', () => {
+    toggleQuickTraceWindow()
+  })
+}
+
+const gotSingleLock = app.requestSingleInstanceLock()
+if (!gotSingleLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    showMainWindow()
+  })
+
+  app.whenReady().then(async () => {
+    await hydrateVaultFromPointer()
+
+    // Secure local media handler: daymark-media://vault/media/2026/12/file.png
+    protocol.handle('daymark-media', (request) => {
+      if (!vaultService) {
+        return new Response('Vault unavailable', { status: 404 })
+      }
+      const parsed = new URL(request.url)
+      const relPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '')
+      const absPath = vaultService.resolveMediaAbsolutePath(relPath)
+      if (!absPath || !existsSync(absPath)) {
+        return new Response('Not found', { status: 404 })
+      }
+      return net.fetch(pathToFileURL(absPath).toString())
+    })
+
+    registerIpcHandlers()
+    setupTray()
+    mainWindow = createMainWindow()
+    quickTraceWindow = createQuickTraceWindow()
+    registerHotkey(cachedSettings.globalHotkey)
+  })
+
+  app.on('before-quit', () => {
+    isQuitting = true
+    globalShortcut.unregisterAll()
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin' && !cachedSettings.closeToTray) {
+      app.quit()
+    }
+  })
+}

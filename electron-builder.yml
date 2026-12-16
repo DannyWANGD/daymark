@@ -1,0 +1,18 @@
+appId: com.daymark.archive
+productName: Daymark
+directories:
+  buildResources: build
+  output: release
+files:
+  - "out/**"
+  - "build/icon.png"
+  - "build/tray.png"
+  - "package.json"
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  icon: build/icon.ico
+portable:
+  artifactName: "Daymark-${version}-portable.${ext}"

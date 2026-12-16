@@ -1,0 +1,54 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { AppSettings, Category, DaymarkAPI, DayRecord, ExportRequest } from '@shared/types'
+
+const api: DaymarkAPI = {
+  getBootstrap: () => ipcRenderer.invoke('daymark:get-bootstrap'),
+  selectVaultFolder: () => ipcRenderer.invoke('daymark:select-vault-folder'),
+  initializeVault: (vaultPath: string, seedSample: boolean) =>
+    ipcRenderer.invoke('daymark:initialize-vault', vaultPath, seedSample),
+  openVaultInExplorer: () => ipcRenderer.invoke('daymark:open-vault-in-explorer'),
+
+  loadDay: (date: string) => ipcRenderer.invoke('daymark:load-day', date),
+  loadDaysRange: (startDate: string, endDate: string) =>
+    ipcRenderer.invoke('daymark:load-days-range', startDate, endDate),
+  loadYearDays: (year: number) => ipcRenderer.invoke('daymark:load-year-days', year),
+  saveDay: (day: DayRecord) => ipcRenderer.invoke('daymark:save-day', day),
+  listDates: () => ipcRenderer.invoke('daymark:list-dates'),
+
+  submitQuickTrace: (input: string, fallbackCategoryId?: string) =>
+    ipcRenderer.invoke('daymark:submit-quick-trace', input, fallbackCategoryId),
+  stopOngoingTrace: () => ipcRenderer.invoke('daymark:stop-ongoing-trace'),
+
+  saveCategories: (categories: Category[]) => ipcRenderer.invoke('daymark:save-categories', categories),
+  saveSettings: (settings: AppSettings) => ipcRenderer.invoke('daymark:save-settings', settings),
+
+  pickAndAttachMedia: (date: string, traceId: string) =>
+    ipcRenderer.invoke('daymark:pick-and-attach-media', date, traceId),
+  savePastedImage: (date: string, traceId: string, dataUrl: string, ext?: string) =>
+    ipcRenderer.invoke('daymark:save-pasted-image', date, traceId, dataUrl, ext),
+  deleteAttachment: (relPath: string) => ipcRenderer.invoke('daymark:delete-attachment', relPath),
+
+  searchVault: (query: string) => ipcRenderer.invoke('daymark:search-vault', query),
+  exportArchive: (req: ExportRequest) => ipcRenderer.invoke('daymark:export-archive', req),
+
+  generateAIReflection: (days: DayRecord[], rangeLabel: string) =>
+    ipcRenderer.invoke('daymark:generate-ai-reflection', days, rangeLabel),
+
+  windowMinimize: () => ipcRenderer.invoke('daymark:window-minimize'),
+  windowToggleMaximize: () => ipcRenderer.invoke('daymark:window-toggle-maximize'),
+  windowClose: () => ipcRenderer.invoke('daymark:window-close'),
+  hideQuickTrace: () => ipcRenderer.invoke('daymark:hide-quick-trace'),
+  openQuickTrace: () => ipcRenderer.invoke('daymark:open-quick-trace'),
+
+  onVaultChanged: (listener: (payload: { date?: string }) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: { date?: string }) => {
+      listener(payload)
+    }
+    ipcRenderer.on('daymark:vault-changed', wrapped)
+    return () => {
+      ipcRenderer.removeListener('daymark:vault-changed', wrapped)
+    }
+  }
+}
+
+contextBridge.exposeInMainWorld('daymark', api)

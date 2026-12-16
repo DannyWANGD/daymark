@@ -1,0 +1,408 @@
+import { promises as fs } from 'fs'
+import { basename, extname, join, normalize, relative, resolve } from 'path'
+import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
+import { exportDaysToCsv, exportDaysToMarkdown } from '@shared/exporter'
+import { generateSampleArchive } from '@shared/sampleSeed'
+import { createId, toDateKey } from '@shared/time'
+import type {
+  AppSettings,
+  Category,
+  DayRecord,
+  ExportRequest,
+  ExportResult,
+  MediaAttachment,
+  SearchHit
+} from '@shared/types'
+
+export class VaultService {
+  private vaultPath: string
+
+  constructor(vaultPath: string) {
+    this.vaultPath = resolve(vaultPath)
+  }
+
+  getVaultPath(): string {
+    return this.vaultPath
+  }
+
+  private get configDir(): string {
+    return join(this.vaultPath, 'config')
+  }
+
+  private get daysDir(): string {
+    return join(this.vaultPath, 'days')
+  }
+
+  private get mediaDir(): string {
+    return join(this.vaultPath, 'media')
+  }
+
+  private get exportsDir(): string {
+    return join(this.vaultPath, 'exports')
+  }
+
+  async ensureVaultStructure(): Promise<void> {
+    await fs.mkdir(this.configDir, { recursive: true })
+    await fs.mkdir(this.daysDir, { recursive: true })
+    await fs.mkdir(this.mediaDir, { recursive: true })
+    await fs.mkdir(this.exportsDir, { recursive: true })
+
+    const catFile = join(this.configDir, 'categories.json')
+    const setFile = join(this.configDir, 'settings.json')
+
+    try {
+      await fs.access(catFile)
+    } catch {
+      await this.writeJsonAtomic(catFile, DEFAULT_CATEGORIES)
+    }
+
+    try {
+      await fs.access(setFile)
+    } catch {
+      await this.writeJsonAtomic(setFile, DEFAULT_SETTINGS)
+    }
+  }
+
+  async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+    const dir = resolve(filePath, '..')
+    await fs.mkdir(dir, { recursive: true })
+    const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`
+    const payload = JSON.stringify(data, null, 2) + '\n'
+    await fs.writeFile(tmpPath, payload, 'utf8')
+    await fs.rename(tmpPath, filePath)
+  }
+
+  private dayFilePath(date: string): string {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error(`Invalid date key: ${date}`)
+    }
+    const [year, month] = date.split('-')
+    return join(this.daysDir, year, month, `${date}.json`)
+  }
+
+  async loadCategories(): Promise<Category[]> {
+    const file = join(this.configDir, 'categories.json')
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed as Category[]
+      }
+      return DEFAULT_CATEGORIES
+    } catch {
+      return DEFAULT_CATEGORIES
+    }
+  }
+
+  async saveCategories(categories: Category[]): Promise<Category[]> {
+    await this.ensureVaultStructure()
+    await this.writeJsonAtomic(join(this.configDir, 'categories.json'), categories)
+    return categories
+  }
+
+  async loadSettings(): Promise<AppSettings> {
+    const file = join(this.configDir, 'settings.json')
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      const parsed = JSON.parse(raw) as Partial<AppSettings>
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        ai: {
+          ...DEFAULT_SETTINGS.ai,
+          ...(parsed.ai || {})
+        }
+      }
+    } catch {
+      return DEFAULT_SETTINGS
+    }
+  }
+
+  async saveSettings(settings: AppSettings): Promise<AppSettings> {
+    await this.ensureVaultStructure()
+    await this.writeJsonAtomic(join(this.configDir, 'settings.json'), settings)
+    return settings
+  }
+
+  createEmptyDay(date: string): DayRecord {
+    return {
+      schemaVersion: 1,
+      date,
+      headline: '',
+      reflection: '',
+      updatedAt: new Date().toISOString(),
+      traces: []
+    }
+  }
+
+  async loadDay(date: string): Promise<DayRecord> {
+    const file = this.dayFilePath(date)
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      const parsed = JSON.parse(raw) as Partial<DayRecord>
+      return {
+        schemaVersion: 1,
+        date,
+        headline: typeof parsed.headline === 'string' ? parsed.headline : '',
+        reflection: typeof parsed.reflection === 'string' ? parsed.reflection : '',
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+        traces: Array.isArray(parsed.traces)
+          ? parsed.traces
+              .map((t) => ({
+                ...t,
+                attachments: Array.isArray(t.attachments) ? t.attachments : []
+              }))
+              .sort((a, b) => a.startMin - b.startMin)
+          : []
+      }
+    } catch {
+      return this.createEmptyDay(date)
+    }
+  }
+
+  async saveDay(day: DayRecord): Promise<DayRecord> {
+    const cleaned: DayRecord = {
+      schemaVersion: 1,
+      date: day.date,
+      headline: day.headline ?? '',
+      reflection: day.reflection ?? '',
+      updatedAt: new Date().toISOString(),
+      traces: [...day.traces]
+        .map((t) => ({
+          ...t,
+          attachments: Array.isArray(t.attachments) ? t.attachments : []
+        }))
+        .sort((a, b) => a.startMin - b.startMin)
+    }
+    await this.writeJsonAtomic(this.dayFilePath(cleaned.date), cleaned)
+    return cleaned
+  }
+
+  async listDates(): Promise<string[]> {
+    const dates: string[] = []
+    let years: string[] = []
+    try {
+      years = await fs.readdir(this.daysDir)
+    } catch {
+      return []
+    }
+
+    for (const year of years) {
+      if (!/^\d{4}$/.test(year)) continue
+      const yearPath = join(this.daysDir, year)
+      let months: string[] = []
+      try {
+        months = await fs.readdir(yearPath)
+      } catch {
+        continue
+      }
+      for (const month of months) {
+        if (!/^\d{2}$/.test(month)) continue
+        const monthPath = join(yearPath, month)
+        let files: string[] = []
+        try {
+          files = await fs.readdir(monthPath)
+        } catch {
+          continue
+        }
+        for (const f of files) {
+          const m = f.match(/^(\d{4}-\d{2}-\d{2})\.json$/)
+          if (m) dates.push(m[1])
+        }
+      }
+    }
+
+    return dates.sort()
+  }
+
+  async loadDaysRange(startDate: string, endDate: string): Promise<DayRecord[]> {
+    const allDates = await this.listDates()
+    const matching = allDates.filter((d) => d >= startDate && d <= endDate)
+    return Promise.all(matching.map((d) => this.loadDay(d)))
+  }
+
+  async loadYearDays(year: number): Promise<DayRecord[]> {
+    return this.loadDaysRange(`${year}-01-01`, `${year}-12-31`)
+  }
+
+  async seedSampleArchive(todayKey: string = toDateKey()): Promise<void> {
+    await this.ensureVaultStructure()
+    const samples = generateSampleArchive(todayKey)
+    for (const sample of samples) {
+      const target = this.dayFilePath(sample.date)
+      try {
+        await fs.access(target)
+        // Preserve existing real user day if present
+      } catch {
+        await this.saveDay(sample)
+      }
+    }
+  }
+
+  async importMediaFile(date: string, traceId: string, sourceFilePath: string): Promise<MediaAttachment> {
+    const [year, month] = date.split('-')
+    const targetDir = join(this.mediaDir, year, month)
+    await fs.mkdir(targetDir, { recursive: true })
+
+    const ext = extname(sourceFilePath).toLowerCase() || '.png'
+    const safeBase = basename(sourceFilePath, ext)
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 24)
+    const id = createId('att')
+    const fileName = `${date}_${traceId}_${id}${safeBase ? `_${safeBase}` : ''}${ext}`
+    const destPath = join(targetDir, fileName)
+    await fs.copyFile(sourceFilePath, destPath)
+
+    const relPath = `media/${year}/${month}/${fileName}`
+    return {
+      id,
+      relPath,
+      caption: '',
+      createdAt: new Date().toISOString()
+    }
+  }
+
+  async savePastedImage(
+    date: string,
+    traceId: string,
+    dataUrl: string,
+    fallbackExt = 'png'
+  ): Promise<MediaAttachment> {
+    const match = dataUrl.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/)
+    if (!match) {
+      throw new Error('Invalid image data URL')
+    }
+    const mimeSub = match[1].toLowerCase()
+    const ext =
+      mimeSub === 'jpeg' ? 'jpg' : mimeSub === 'webp' ? 'webp' : mimeSub === 'gif' ? 'gif' : fallbackExt
+    const buffer = Buffer.from(match[2], 'base64')
+
+    const [year, month] = date.split('-')
+    const targetDir = join(this.mediaDir, year, month)
+    await fs.mkdir(targetDir, { recursive: true })
+
+    const id = createId('att')
+    const fileName = `${date}_${traceId}_${id}.${ext}`
+    const destPath = join(targetDir, fileName)
+    await fs.writeFile(destPath, buffer)
+
+    return {
+      id,
+      relPath: `media/${year}/${month}/${fileName}`,
+      caption: '',
+      createdAt: new Date().toISOString()
+    }
+  }
+
+  resolveMediaAbsolutePath(relPath: string): string | null {
+    const clean = normalize(relPath).replace(/^([/\\])+/, '')
+    const abs = resolve(this.vaultPath, clean)
+    const relFromMedia = relative(this.mediaDir, abs)
+    if (relFromMedia.startsWith('..') || relFromMedia.includes(':')) {
+      return null
+    }
+    return abs
+  }
+
+  async deleteAttachment(relPath: string): Promise<void> {
+    const abs = this.resolveMediaAbsolutePath(relPath)
+    if (!abs) return
+    try {
+      await fs.unlink(abs)
+    } catch {
+      // Ignore already-deleted files
+    }
+  }
+
+  async searchVault(query: string): Promise<SearchHit[]> {
+    const q = query.trim().toLowerCase()
+    if (!q) return []
+
+    const [dates, categories] = await Promise.all([this.listDates(), this.loadCategories()])
+    const catMap = new Map(categories.map((c) => [c.id, c.name.toLowerCase()]))
+    const hits: SearchHit[] = []
+
+    for (const date of [...dates].reverse()) {
+      const day = await this.loadDay(date)
+      const headlineMatch = day.headline.toLowerCase().includes(q)
+      const reflectionMatch = day.reflection.toLowerCase().includes(q)
+
+      if (headlineMatch || reflectionMatch) {
+        hits.push({
+          date: day.date,
+          headline: day.headline,
+          snippet: headlineMatch ? day.headline : day.reflection.slice(0, 140)
+        })
+      }
+
+      for (const trace of day.traces) {
+        const catName = catMap.get(trace.categoryId) || ''
+        if (
+          trace.title.toLowerCase().includes(q) ||
+          (trace.note || '').toLowerCase().includes(q) ||
+          catName.includes(q)
+        ) {
+          hits.push({
+            date: day.date,
+            headline: day.headline,
+            traceId: trace.id,
+            traceTitle: trace.title,
+            startMin: trace.startMin,
+            endMin: trace.endMin,
+            categoryId: trace.categoryId,
+            snippet: trace.note?.trim() ? trace.note.trim().slice(0, 140) : trace.title
+          })
+        }
+      }
+
+      if (hits.length >= 120) break
+    }
+
+    return hits
+  }
+
+  async exportArchive(req: ExportRequest): Promise<ExportResult> {
+    await this.ensureVaultStructure()
+    const categories = await this.loadCategories()
+    const allDates = await this.listDates()
+
+    let selectedDates: string[] = []
+    let label = 'full-archive'
+
+    if (req.scope === 'day' && req.value) {
+      selectedDates = [req.value]
+      label = req.value
+    } else if (req.scope === 'month' && req.value) {
+      selectedDates = allDates.filter((d) => d.startsWith(req.value!))
+      label = req.value
+    } else if (req.scope === 'year' && req.value) {
+      selectedDates = allDates.filter((d) => d.startsWith(req.value!))
+      label = req.value
+    } else {
+      selectedDates = allDates
+      label = `all-${toDateKey()}`
+    }
+
+    const days = await Promise.all(selectedDates.map((d) => this.loadDay(d)))
+    const traceCount = days.reduce((acc, d) => acc + d.traces.length, 0)
+
+    const ext = req.format === 'markdown' ? 'md' : 'csv'
+    const fileName = `daymark-${label}.${ext}`
+    const filePath = join(this.exportsDir, fileName)
+
+    const content =
+      req.format === 'markdown'
+        ? exportDaysToMarkdown(days, categories, `Daymark Archive — ${label}`)
+        : exportDaysToCsv(days, categories)
+
+    const tmpPath = `${filePath}.${Date.now()}.tmp`
+    await fs.writeFile(tmpPath, content, 'utf8')
+    await fs.rename(tmpPath, filePath)
+
+    return {
+      filePath,
+      dayCount: days.length,
+      traceCount
+    }
+  }
+}

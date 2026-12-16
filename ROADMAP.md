@@ -31,21 +31,21 @@
 - [x] Write `README.md`, `.gitignore`, and this living `ROADMAP.md` checklist and push initial commit
 
 ### Phase 1 — Electron + Vite Scaffold & Editorial Design Tokens
-- [ ] Initialize Electron + `electron-vite` + React 19 + TypeScript + Tailwind CSS v4 project
-- [ ] Bundle offline fonts (`@fontsource/instrument-serif`, `@fontsource/inter`, `@fontsource/jetbrains-mono`)
-- [ ] Define **Alabaster (Light)** and **Obsidian (Dark)** CSS design tokens and mineral category palette
-- [ ] Generate crisp vector & raster Daymark app/tray icons for Windows
-- [ ] Commit & push Phase 1 milestone to GitHub
+- [x] Initialize Electron + `electron-vite` + React 19 + TypeScript + Tailwind CSS v4 project
+- [x] Bundle offline fonts (`@fontsource/instrument-serif`, `@fontsource/inter`, `@fontsource/jetbrains-mono`)
+- [x] Define **Alabaster (Light)** and **Obsidian (Dark)** CSS design tokens and mineral category palette
+- [x] Generate crisp vector & raster Daymark app/tray icons for Windows
+- [x] Commit & push Phase 1 milestone to GitHub
 
 ### Phase 2 — Local Vault Engine & Native Windows Services
-- [ ] Define strict TypeScript domain types (`DayRecord`, `TraceEntry`, `Category`, `AppSettings`, `AIReviewConfig`)
-- [ ] Implement crash-safe atomic JSON Vault service (`write .tmp -> rename`) with directory scanning
-- [ ] Implement local media attachment service (file import, clipboard PNG/JPEG paste, secure `daymark-media://` protocol)
-- [ ] Implement one-click **Markdown (`.md`)** and **CSV (`.csv`)** exporter (day / month / year / full vault)
-- [ ] Implement interstitial **Stream** parser (`#category` tagging, `@HH:MM` backdating, auto-close previous ongoing trace)
-- [ ] Implement Windows **System Tray**, close-to-tray behavior, **Global Hotkey (`Alt+Shift+Space`)**, and floating **Quick Trace** window
-- [ ] Implement 100% opt-in local/BYOK AI client (Ollama / OpenAI-compatible / Gemini — dormant by default)
-- [ ] Commit & push Phase 2 milestone to GitHub
+- [x] Define strict TypeScript domain types (`DayRecord`, `TraceEntry`, `Category`, `AppSettings`, `AIReviewConfig`)
+- [x] Implement crash-safe atomic JSON Vault service (`write .tmp -> rename`) with directory scanning
+- [x] Implement local media attachment service (file import, clipboard PNG/JPEG paste, secure `daymark-media://` protocol)
+- [x] Implement one-click **Markdown (`.md`)** and **CSV (`.csv`)** exporter (day / month / year / full vault)
+- [x] Implement interstitial **Stream** parser (`#category` tagging, `@HH:MM` backdating, auto-close previous ongoing trace)
+- [x] Implement Windows **System Tray**, close-to-tray behavior, **Global Hotkey (`Alt+Shift+Space`)**, and floating **Quick Trace** window
+- [x] Implement 100% opt-in local/BYOK AI client (Ollama / OpenAI-compatible / Gemini — dormant by default)
+- [x] Commit & push Phase 2 milestone to GitHub
 
 ### Phase 3 — Core `Today` Workspace & Floating `Quick Trace`
 - [ ] Build custom frameless Windows editorial titlebar with live ongoing status indicator and window controls
