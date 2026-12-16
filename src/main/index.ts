@@ -267,11 +267,12 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('daymark:select-vault-folder', async () => {
     const win = mainWindow || BrowserWindow.getFocusedWindow()
-    const res = await dialog.showOpenDialog(win ?? undefined!, {
+    const opts: Electron.OpenDialogOptions = {
       title: 'Choose Daymark Local Vault Folder',
       defaultPath: vaultService?.getVaultPath() || getDefaultVaultPath(),
       properties: ['openDirectory', 'createDirectory']
-    })
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled || res.filePaths.length === 0) return null
     return res.filePaths[0]
   })
@@ -370,11 +371,12 @@ function registerIpcHandlers(): void {
   ipcMain.handle('daymark:pick-and-attach-media', async (_e, date: string, traceId: string) => {
     if (!vaultService) throw new Error('Vault not initialized')
     const win = mainWindow || BrowserWindow.getFocusedWindow()
-    const res = await dialog.showOpenDialog(win ?? undefined!, {
+    const opts: Electron.OpenDialogOptions = {
       title: 'Attach Photo or Screenshot to Trace',
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }]
-    })
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled || res.filePaths.length === 0) return []
     const attachments = []
     for (const fp of res.filePaths) {
@@ -467,6 +469,30 @@ if (!gotSingleLock) {
     mainWindow = createMainWindow()
     quickTraceWindow = createQuickTraceWindow()
     registerHotkey(cachedSettings.globalHotkey)
+
+    if (process.argv.includes('--smoke-test')) {
+      let rendererErrors = 0
+      mainWindow.webContents.on('console-message', (_e, level, message) => {
+        if (level >= 3) {
+          rendererErrors++
+          console.error('[renderer-error]', message)
+        }
+      })
+      mainWindow.webContents.once('did-finish-load', () => {
+        setTimeout(async () => {
+          const title = await mainWindow?.webContents.executeJavaScript('document.title')
+          const hasApi = await mainWindow?.webContents.executeJavaScript('typeof window.daymark?.getBootstrap')
+          const rootTextLen = await mainWindow?.webContents.executeJavaScript(
+            '(document.getElementById("root")?.innerText || "").trim().length'
+          )
+          console.log(
+            `SMOKE_TEST_RESULT title=${title} hasApi=${hasApi} rootTextLen=${rootTextLen} rendererErrors=${rendererErrors}`
+          )
+          isQuitting = true
+          app.exit(rendererErrors === 0 && hasApi === 'function' && rootTextLen > 10 ? 0 : 1)
+        }, 1200)
+      })
+    }
   })
 
   app.on('before-quit', () => {

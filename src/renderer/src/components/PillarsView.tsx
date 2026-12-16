@@ -1,5 +1,5 @@
 import { Download, Plus, RotateCcw, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CATEGORY_ICONS, DEFAULT_CATEGORIES, MINERAL_PALETTE } from '@shared/defaults'
 import { createId, hexToRgba, toDateKey } from '@shared/time'
 import type { Category, EnergyLevel, ExportRequest } from '@shared/types'
@@ -16,6 +16,10 @@ const ENERGY_LABELS: { value: EnergyLevel; label: string }[] = [
 export function PillarsView() {
   const { categories, saveCategories, selectedDate, showToast } = useDaymarkStore()
   const [drafts, setDrafts] = useState<Category[]>(categories)
+
+  useEffect(() => {
+    setDrafts(categories)
+  }, [categories])
   const [newSubMap, setNewSubMap] = useState<Record<string, string>>({})
   const [exportScope, setExportScope] = useState<ExportRequest['scope']>('month')
   const [exporting, setExporting] = useState(false)

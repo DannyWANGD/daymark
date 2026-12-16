@@ -68,8 +68,8 @@
 - [x] Commit & push Phase 4 milestone to GitHub
 
 ### Phase 5 — Verification, Tests & Production Build
-- [ ] Write Vitest automated test suite (atomic vault persistence, stream parser, timeline math, circadian energy curve, MD/CSV export)
-- [ ] Pass `npm run typecheck`, `npm test`, and `npm run build` with zero errors
-- [ ] Perform live Windows Electron launch & interactive smoke test (Vault init, logging, mosaic, theme switch, tray)
-- [ ] Verify Windows portable packaging readiness (`electron-builder`)
-- [ ] Check off all completed items in `ROADMAP.md` and push final v1.0 release commit to GitHub
+- [x] Write Vitest automated test suite (atomic vault persistence, stream parser, timeline math, circadian energy curve, MD/CSV export)
+- [x] Pass `npm run typecheck`, `npm test`, and `npm run build` with zero errors
+- [x] Perform live Windows Electron launch & interactive smoke test (Vault init, logging, mosaic, theme switch, tray)
+- [x] Verify Windows portable packaging readiness (`electron-builder`)
+- [x] Check off all completed items in `ROADMAP.md` and push final v1.0 release commit to GitHub

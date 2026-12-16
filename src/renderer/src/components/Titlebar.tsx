@@ -5,7 +5,7 @@ import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { DaymarkEmblem } from './CategoryIcon'
 
 export function Titlebar() {
-  const { settings, toggleTheme, day, selectedDate, stopOngoingTrace } = useDaymarkStore()
+  const { vaultPath, settings, toggleTheme, day, selectedDate, stopOngoingTrace } = useDaymarkStore()
   const [nowMin, setNowMin] = useState(() => getNowMinutes())
 
   useEffect(() => {
@@ -63,18 +63,20 @@ export function Titlebar() {
 
       {/* Right: Quick Actions & Window Controls */}
       <div className="titlebar-no-drag flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => void window.daymark.openQuickTrace()}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-          title={`Quick Trace (${settings.globalHotkey})`}
-        >
-          <Zap size={12} strokeWidth={1.8} style={{ color: 'var(--accent-meridian)' }} />
-          <span>Quick Trace</span>
-          <span className="font-mono-horology text-[10px] opacity-60 hidden sm:inline">
-            {settings.globalHotkey}
-          </span>
-        </button>
+        {vaultPath && (
+          <button
+            type="button"
+            onClick={() => void window.daymark.openQuickTrace()}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            title={`Quick Trace (${settings.globalHotkey})`}
+          >
+            <Zap size={12} strokeWidth={1.8} style={{ color: 'var(--accent-meridian)' }} />
+            <span>Quick Trace</span>
+            <span className="font-mono-horology text-[10px] opacity-60 hidden sm:inline">
+              {settings.globalHotkey}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"

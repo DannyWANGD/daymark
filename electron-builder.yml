@@ -8,6 +8,8 @@ files:
   - "build/icon.png"
   - "build/tray.png"
   - "package.json"
+asarUnpack:
+  - "build/**"
 win:
   target:
     - target: portable
