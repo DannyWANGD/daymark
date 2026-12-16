@@ -33,6 +33,11 @@ const api: DaymarkAPI = {
 
   generateAIReflection: (days: DayRecord[], rangeLabel: string) =>
     ipcRenderer.invoke('daymark:generate-ai-reflection', days, rangeLabel),
+  askArchiveAI: (days: DayRecord[], rangeLabel: string, question: string) =>
+    ipcRenderer.invoke('daymark:ask-archive-ai', days, rangeLabel, question),
+  parseNaturalLogAI: (text: string, date: string) =>
+    ipcRenderer.invoke('daymark:parse-natural-log-ai', text, date),
+  testAIConnection: (config) => ipcRenderer.invoke('daymark:test-ai-connection', config),
 
   windowMinimize: () => ipcRenderer.invoke('daymark:window-minimize'),
   windowToggleMaximize: () => ipcRenderer.invoke('daymark:window-toggle-maximize'),

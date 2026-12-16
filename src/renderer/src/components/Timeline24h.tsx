@@ -389,8 +389,8 @@ export function Timeline24h() {
                   height: height - 2,
                   left: `calc(${leftPct}% + 6px)`,
                   width: `calc(${widthPct}% - 12px)`,
-                  backgroundColor: hexToRgba(color, isDark ? (isSelected ? 0.28 : 0.2) : isSelected ? 0.18 : 0.12),
-                  border: `1px solid ${isSelected ? color : hexToRgba(color, isDark ? 0.36 : 0.26)}`,
+                  backgroundColor: hexToRgba(color, isDark ? (isSelected ? 0.34 : 0.25) : isSelected ? 0.18 : 0.12),
+                  border: `1px solid ${isSelected ? color : hexToRgba(color, isDark ? 0.44 : 0.26)}`,
                   boxShadow: isSelected ? `0 0 0 1px ${hexToRgba(color, 0.35)}, var(--shadow-subtle)` : 'none',
                   zIndex: isSelected ? 15 : 10
                 }}

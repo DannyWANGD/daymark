@@ -104,15 +104,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'alabaster',
+  fontPreset: 'swiss',
   globalHotkey: 'Alt+Shift+Space',
   snapMinutes: 15,
   timelineDensity: 'balanced',
   closeToTray: true,
   ai: {
     enabled: false,
-    provider: 'ollama',
-    endpoint: 'http://localhost:11434',
-    model: 'llama3.2',
+    provider: 'deepseek',
+    endpoint: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat',
     apiKey: ''
   }
 }

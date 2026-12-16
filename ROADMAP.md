@@ -73,3 +73,10 @@
 - [x] Perform live Windows Electron launch & interactive smoke test (Vault init, logging, mosaic, theme switch, tray)
 - [x] Verify Windows portable packaging readiness (`electron-builder`)
 - [x] Check off all completed items in `ROADMAP.md` and push final v1.0 release commit to GitHub
+
+### Phase 6 — v1.0.1 Polish (Typography, Warm Dusk & DeepSeek)
+- [x] Replace typography with refined minimalist offline pairings (**Swiss Minimal**: Geist + IBM Plex Mono default, plus **Atelier Soft** & **Gallery Serif** presets in Settings)
+- [x] Redesign Dark Mode into **Warm Dusk** (`#1D1C1A` lifted warm charcoal + `#E8E4DB` parchment ink) to eliminate eye halation and cold gloom
+- [x] Add dedicated **DeepSeek API** provider (`deepseek-chat` V3 & `deepseek-reasoner` R1) with live **Test Connection**
+- [x] Unlock **Ask Archive** Q&A inside `Review` and **AI Backfill** natural-language timeline parsing inside `Today → Stream`
+- [x] Clarify `Pillars` as `Categories & Export` with clearer workflow guidance

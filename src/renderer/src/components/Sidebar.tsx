@@ -5,7 +5,7 @@ const NAV_ITEMS: { id: NavView; label: string; hint: string; icon: typeof Clock 
   { id: 'today', label: 'Today', hint: '1', icon: Clock },
   { id: 'chronicle', label: 'Chronicle', hint: '2', icon: Grid3X3 },
   { id: 'review', label: 'Review', hint: '3', icon: Activity },
-  { id: 'pillars', label: 'Pillars', hint: '4', icon: Layers },
+  { id: 'pillars', label: 'Categories', hint: '4', icon: Layers },
   { id: 'settings', label: 'Settings', hint: '5', icon: Settings }
 ]
 

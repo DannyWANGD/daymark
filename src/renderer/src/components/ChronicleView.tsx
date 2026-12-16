@@ -127,11 +127,11 @@ export function ChronicleView() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
     const isDark = settings.theme === 'obsidian'
-    const bgSurface = isDark ? '#15171A' : '#FFFFFF'
-    const emptyCol = isDark ? '#1B1E24' : '#EFECE4'
-    const hairline = isDark ? 'rgba(255,255,255,0.08)' : '#E3DFD5'
-    const textMuted = isDark ? '#7E7B73' : '#8C877C'
-    const accent = isDark ? '#D97C54' : '#B85D3B'
+    const bgSurface = isDark ? '#252421' : '#FFFFFF'
+    const emptyCol = isDark ? '#2E2C27' : '#EFECE4'
+    const hairline = isDark ? 'rgba(236,228,214,0.10)' : '#E3DFD5'
+    const textMuted = isDark ? '#989286' : '#8C877C'
+    const accent = isDark ? '#DF8B62' : '#B85D3B'
 
     ctx.fillStyle = bgSurface
     ctx.fillRect(0, 0, canvasWidth, CANVAS_H)
@@ -141,7 +141,7 @@ export function ChronicleView() {
     const colW = plotW / nDays
 
     // Horizontal hour labels and subtle guide lines
-    ctx.font = '10px "JetBrains Mono", monospace'
+    ctx.font = '10px "IBM Plex Mono", monospace'
     ctx.fillStyle = textMuted
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
@@ -306,7 +306,7 @@ export function ChronicleView() {
         style={{ borderColor: 'var(--border-hairline)' }}
       >
         <div>
-          <h1 className="font-serif-editorial text-[30px] leading-none text-[var(--ink-primary)]">
+          <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)]">
             Chronicle
           </h1>
           <p className="mt-1.5 text-xs text-[var(--ink-secondary)]">

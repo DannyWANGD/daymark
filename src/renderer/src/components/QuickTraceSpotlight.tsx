@@ -15,6 +15,7 @@ export function QuickTraceSpotlight() {
   const refresh = async (): Promise<void> => {
     const b = await window.daymark.getBootstrap()
     document.documentElement.setAttribute('data-theme', b.settings.theme)
+    document.documentElement.setAttribute('data-font', b.settings.fontPreset || 'swiss')
     setCategories(b.categories)
     if (b.categories.length > 0 && !b.categories.some((c) => c.id === selectedCatId)) {
       setSelectedCatId(b.categories[0].id)

@@ -99,11 +99,11 @@ export function PillarsView() {
         style={{ borderColor: 'var(--border-hairline)' }}
       >
         <div>
-          <h1 className="font-serif-editorial text-[30px] leading-none text-[var(--ink-primary)]">
-            Pillars & Archive Export
+          <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)]">
+            Categories & Export
           </h1>
-          <p className="mt-1.5 text-xs text-[var(--ink-secondary)]">
-            Shape the dimensions of your days, bind energy profiles, and export clean Markdown or CSV archives anytime.
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            Your life categories paint the 24-hour timeline & 365-day Mosaic, drive the automatic Circadian Energy Curve, and structure your local exports.
           </p>
         </div>
 
@@ -124,7 +124,7 @@ export function PillarsView() {
             style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
           >
             <Plus size={14} />
-            <span>Add Pillar</span>
+            <span>Add Category</span>
           </button>
         </div>
       </div>

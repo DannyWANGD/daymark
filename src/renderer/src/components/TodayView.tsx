@@ -72,7 +72,7 @@ export function TodayView() {
               <ChevronLeft size={14} />
             </button>
 
-            <h1 className="font-serif-editorial text-[30px] leading-none text-[var(--ink-primary)] px-1">
+            <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)] px-1">
               {formatEditorialDate(selectedDate)}
             </h1>
 
@@ -111,7 +111,7 @@ export function TodayView() {
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
             }}
             placeholder="Name this day in a single quiet line..."
-            className="mt-2 w-full max-w-[640px] bg-transparent font-serif-editorial italic text-[19px] text-[var(--ink-secondary)] focus:text-[var(--ink-primary)] outline-none selectable"
+            className="mt-2 w-full max-w-[640px] bg-transparent font-serif-editorial italic text-[16px] text-[var(--ink-secondary)] focus:text-[var(--ink-primary)] outline-none selectable"
           />
         </div>
 

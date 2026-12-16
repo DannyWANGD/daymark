@@ -1,7 +1,14 @@
-import { formatDuration, formatMin } from '@shared/time'
-import type { AIReviewConfig, AIReviewResult, Category, DayRecord } from '@shared/types'
+import { clampMinute, formatDuration, formatMin, parseTimeStr } from '@shared/time'
+import type {
+  AIParsedTraceDraft,
+  AIReviewConfig,
+  AIReviewResult,
+  AITestResult,
+  Category,
+  DayRecord
+} from '@shared/types'
 
-const SYSTEM_PROMPT = `You are a calm, perceptive journal companion inside Daymark, a personal hourly life archive.
+const REFLECTION_SYSTEM_PROMPT = `You are a calm, perceptive journal companion inside Daymark, a personal hourly life archive.
 Your voice is mature, grounded, warmly optimistic, and understated—never preachy, never corporate, and never guilt-inducing.
 Analyze the user's recorded days and return valid JSON with this exact shape:
 {
@@ -10,7 +17,11 @@ Analyze the user's recorded days and return valid JSON with this exact shape:
   "encouragement": "One quiet, sincere sentence noticing genuine steadiness or suggesting a gentle next step."
 }`
 
-function buildUserPrompt(days: DayRecord[], categories: Category[], rangeLabel: string): string {
+const ASK_SYSTEM_PROMPT = `You are a calm, perceptive companion inside Daymark, a local-first hourly life archive.
+Answer the user's question based strictly on their recorded traces, headlines, reflections, and circadian patterns.
+Respond warmly, clearly, and concisely in plain prose or short bullet points. Never scold or lecture; always ground observations in real hours from the archive. Match the language of the user's question (English or Chinese).`
+
+function buildArchiveContext(days: DayRecord[], categories: Category[], rangeLabel: string): string {
   const catMap = new Map(categories.map((c) => [c.id, c]))
   const lines: string[] = [`Period: ${rangeLabel}`, '']
 
@@ -25,11 +36,140 @@ function buildUserPrompt(days: DayRecord[], categories: Category[], rangeLabel: 
       )
     }
     if (day.reflection) {
-      lines.push(`  Reflection: ${day.reflection.slice(0, 200)}`)
+      lines.push(`  Reflection: ${day.reflection.slice(0, 240)}`)
     }
   }
 
   return lines.join('\n')
+}
+
+async function callProviderChat(
+  config: AIReviewConfig,
+  systemPrompt: string,
+  userPrompt: string,
+  expectJson = false
+): Promise<string> {
+  if (!config.enabled || config.provider === 'none') {
+    throw new Error('AI is currently disabled. Enable it in Settings first.')
+  }
+
+  if (config.provider === 'deepseek') {
+    if (!config.apiKey.trim()) {
+      throw new Error('Please enter your DeepSeek API key in Settings.')
+    }
+    const base = (config.endpoint || 'https://api.deepseek.com/v1').replace(/\/+$/, '')
+    const model = config.model || 'deepseek-chat'
+    const isReasoner = model.includes('reasoner')
+    const body: Record<string, unknown> = {
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ]
+    }
+    if (!isReasoner) {
+      body.temperature = 0.6
+      if (expectJson) {
+        body.response_format = { type: 'json_object' }
+      }
+    }
+
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey.trim()}`
+      },
+      body: JSON.stringify(body)
+    })
+    if (!res.ok) {
+      throw new Error(`DeepSeek API error (${res.status}): ${await res.text()}`)
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>
+    }
+    return data.choices?.[0]?.message?.content || ''
+  }
+
+  if (config.provider === 'ollama') {
+    const base = (config.endpoint || 'http://localhost:11434').replace(/\/+$/, '')
+    const res = await fetch(`${base}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: config.model || 'llama3.2',
+        stream: false,
+        ...(expectJson ? { format: 'json' } : {}),
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    })
+    if (!res.ok) {
+      throw new Error(`Ollama request failed (${res.status}): ${await res.text()}`)
+    }
+    const data = (await res.json()) as { message?: { content?: string } }
+    return data.message?.content || ''
+  }
+
+  if (config.provider === 'openai') {
+    if (!config.apiKey.trim()) {
+      throw new Error('Please configure your OpenAI-compatible API key in Settings.')
+    }
+    const base = (config.endpoint || 'https://api.openai.com/v1').replace(/\/+$/, '')
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey.trim()}`
+      },
+      body: JSON.stringify({
+        model: config.model || 'gpt-4o-mini',
+        temperature: 0.6,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    })
+    if (!res.ok) {
+      throw new Error(`OpenAI-compatible request failed (${res.status}): ${await res.text()}`)
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>
+    }
+    return data.choices?.[0]?.message?.content || ''
+  }
+
+  if (config.provider === 'gemini') {
+    if (!config.apiKey.trim()) {
+      throw new Error('Please configure your Gemini API key in Settings.')
+    }
+    const model = config.model || 'gemini-2.5-flash'
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: {
+          ...(expectJson ? { responseMimeType: 'application/json' } : {}),
+          temperature: 0.6
+        }
+      })
+    })
+    if (!res.ok) {
+      throw new Error(`Gemini request failed (${res.status}): ${await res.text()}`)
+    }
+    const data = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+    }
+    return data.candidates?.[0]?.content?.parts?.[0]?.text || ''
+  }
+
+  throw new Error(`Unsupported AI provider: ${config.provider}`)
 }
 
 function parseAIResponse(rawText: string): AIReviewResult {
@@ -52,7 +192,7 @@ function parseAIResponse(rawText: string): AIReviewResult {
         }
       }
     } catch {
-      // Fallback to raw prose below
+      // Fallback below
     }
   }
 
@@ -70,87 +210,99 @@ export async function synthesizeAIReflection(
   categories: Category[],
   rangeLabel: string
 ): Promise<AIReviewResult> {
-  if (!config.enabled || config.provider === 'none') {
-    throw new Error('AI reflection is currently disabled. Enable it in Settings to synthesize reflections.')
-  }
+  const context = buildArchiveContext(days, categories, rangeLabel)
+  const raw = await callProviderChat(config, REFLECTION_SYSTEM_PROMPT, context, true)
+  return parseAIResponse(raw)
+}
 
-  const userPrompt = buildUserPrompt(days, categories, rangeLabel)
+export async function askArchiveWithAI(
+  config: AIReviewConfig,
+  days: DayRecord[],
+  categories: Category[],
+  rangeLabel: string,
+  question: string
+): Promise<string> {
+  const context = buildArchiveContext(days, categories, rangeLabel)
+  const prompt = `${context}\n\nUser Question:\n${question.trim()}`
+  const raw = await callProviderChat(config, ASK_SYSTEM_PROMPT, prompt, false)
+  return raw.trim()
+}
 
-  if (config.provider === 'ollama') {
-    const base = (config.endpoint || 'http://localhost:11434').replace(/\/+$/, '')
-    const res = await fetch(`${base}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: config.model || 'llama3.2',
-        stream: false,
-        format: 'json',
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userPrompt }
-        ]
+export async function parseNaturalLogWithAI(
+  config: AIReviewConfig,
+  text: string,
+  categories: Category[],
+  date: string
+): Promise<AIParsedTraceDraft[]> {
+  const catList = categories.map((c) => `- id: "${c.id}", name: "${c.name}"`).join('\n')
+  const sys = `You extract structured chronological time blocks for Daymark (${date}) from casual user notes (in English or Chinese).
+Available category IDs:
+${catList}
+
+Return ONLY valid JSON of the form:
+{
+  "traces": [
+    {
+      "start": "HH:MM",
+      "end": "HH:MM",
+      "title": "Concise, clean English title (3-7 words)",
+      "categoryId": "<one of the category IDs above>",
+      "note": "Optional brief detail"
+    }
+  ]
+}
+Use 24-hour HH:MM format. Ensure end > start for every trace.`
+
+  const raw = await callProviderChat(config, sys, text.trim(), true)
+  const match = raw.match(/\{[\s\S]*\}/)
+  if (!match) return []
+
+  try {
+    const parsed = JSON.parse(match[0]) as {
+      traces?: Array<{ start?: string; end?: string; title?: string; categoryId?: string; note?: string }>
+    }
+    const validCatIds = new Set(categories.map((c) => c.id))
+    const fallbackCat = categories[0]?.id || 'craft'
+    const results: AIParsedTraceDraft[] = []
+
+    for (const item of parsed.traces || []) {
+      const s = item.start ? parseTimeStr(item.start) : null
+      const e = item.end ? parseTimeStr(item.end) : null
+      if (s === null || e === null || e <= s) continue
+      results.push({
+        startMin: clampMinute(s, 1435),
+        endMin: clampMinute(e, 1440),
+        title: (item.title || 'Recorded trace').trim(),
+        categoryId: item.categoryId && validCatIds.has(item.categoryId) ? item.categoryId : fallbackCat,
+        note: item.note?.trim() || ''
       })
-    })
-    if (!res.ok) {
-      throw new Error(`Ollama request failed (${res.status}): ${await res.text()}`)
     }
-    const data = (await res.json()) as { message?: { content?: string } }
-    return parseAIResponse(data.message?.content || '')
+    return results.sort((a, b) => a.startMin - b.startMin)
+  } catch {
+    return []
   }
+}
 
-  if (config.provider === 'openai') {
-    if (!config.apiKey.trim()) {
-      throw new Error('Please configure your OpenAI-compatible API key in Settings.')
+export async function testAIConnection(config: AIReviewConfig): Promise<AITestResult> {
+  const started = Date.now()
+  try {
+    const forcedConfig: AIReviewConfig = { ...config, enabled: true }
+    const reply = await callProviderChat(
+      forcedConfig,
+      'Reply with only the single word: Ready',
+      'Ping',
+      false
+    )
+    const latencyMs = Date.now() - started
+    return {
+      ok: true,
+      latencyMs,
+      message: `Connected to ${config.provider} (${config.model}) in ${latencyMs}ms — "${reply.trim().slice(0, 28)}"`
     }
-    const base = (config.endpoint || 'https://api.openai.com/v1').replace(/\/+$/, '')
-    const res = await fetch(`${base}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey.trim()}`
-      },
-      body: JSON.stringify({
-        model: config.model || 'gpt-4o-mini',
-        temperature: 0.6,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userPrompt }
-        ]
-      })
-    })
-    if (!res.ok) {
-      throw new Error(`OpenAI-compatible request failed (${res.status}): ${await res.text()}`)
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Connection failed.'
     }
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
-    }
-    return parseAIResponse(data.choices?.[0]?.message?.content || '')
   }
-
-  if (config.provider === 'gemini') {
-    if (!config.apiKey.trim()) {
-      throw new Error('Please configure your Gemini API key in Settings.')
-    }
-    const model = config.model || 'gemini-2.5-flash'
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.6 }
-      })
-    })
-    if (!res.ok) {
-      throw new Error(`Gemini request failed (${res.status}): ${await res.text()}`)
-    }
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
-    }
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || ''
-    return parseAIResponse(text)
-  }
-
-  throw new Error(`Unsupported AI provider: ${config.provider}`)
 }

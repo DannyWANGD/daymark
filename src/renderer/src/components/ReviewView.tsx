@@ -1,4 +1,4 @@
-import { RefreshCw, Sparkles } from 'lucide-react'
+import { RefreshCw, Send, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { computeReviewAnalytics, type EnergyCurvePoint } from '@shared/analytics'
 import { addDays, formatDuration, formatShortDate, toDateKey } from '@shared/time'
@@ -45,6 +45,10 @@ export function ReviewView() {
   const [aiResult, setAiResult] = useState<AIReviewResult | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
+  const [aiTab, setAiTab] = useState<'synthesize' | 'ask'>('synthesize')
+  const [askInput, setAskInput] = useState('')
+  const [askAnswer, setAskAnswer] = useState<string | null>(null)
+  const [askLoading, setAskLoading] = useState(false)
 
   useEffect(() => {
     setReflectionDraft(day?.reflection || '')
@@ -89,6 +93,22 @@ export function ReviewView() {
       setAiError(err instanceof Error ? err.message : 'Unable to reach AI provider.')
     } finally {
       setAiLoading(false)
+    }
+  }
+
+  const handleAskArchive = async (promptText?: string) => {
+    const q = (promptText ?? askInput).trim()
+    if (!q || askLoading) return
+    if (promptText) setAskInput(promptText)
+    setAskLoading(true)
+    setAiError(null)
+    try {
+      const answer = await window.daymark.askArchiveAI(days, rangeSpan.label, q)
+      setAskAnswer(answer)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Unable to reach AI provider.')
+    } finally {
+      setAskLoading(false)
     }
   }
 
@@ -140,7 +160,7 @@ export function ReviewView() {
         style={{ borderColor: 'var(--border-hairline)' }}
       >
         <div>
-          <h1 className="font-serif-editorial text-[30px] leading-none text-[var(--ink-primary)]">
+          <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)]">
             Review
           </h1>
           <p className="mt-1.5 text-xs text-[var(--ink-secondary)]">
@@ -266,13 +286,13 @@ export function ReviewView() {
               </defs>
 
               {/* Y guide labels */}
-              <text x={PAD_L - 8} y={PAD_T + 8} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="JetBrains Mono, monospace">
+              <text x={PAD_L - 8} y={PAD_T + 8} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="IBM Plex Mono, monospace">
                 High
               </text>
-              <text x={PAD_L - 8} y={zeroY + 3} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="JetBrains Mono, monospace">
+              <text x={PAD_L - 8} y={zeroY + 3} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="IBM Plex Mono, monospace">
                 Calm
               </text>
-              <text x={PAD_L - 8} y={H - PAD_B - 2} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="JetBrains Mono, monospace">
+              <text x={PAD_L - 8} y={H - PAD_B - 2} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="IBM Plex Mono, monospace">
                 Low
               </text>
 
@@ -306,7 +326,7 @@ export function ReviewView() {
                       textAnchor="middle"
                       fontSize="9.5"
                       fill="var(--ink-tertiary)"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontFamily="IBM Plex Mono, monospace"
                     >
                       {`${String(h).padStart(2, '0')}:00`}
                     </text>
@@ -517,9 +537,10 @@ export function ReviewView() {
               {!settings.ai.enabled ? (
                 <div className="py-4 space-y-3">
                   <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-                    Daymark stays completely offline by default. Whenever you wish, you can connect a local{' '}
-                    <strong className="font-medium text-[var(--ink-primary)]">Ollama</strong> model or your own{' '}
-                    <strong className="font-medium text-[var(--ink-primary)]">OpenAI / Gemini</strong> key to synthesize calm reflections strictly on demand.
+                    Daymark stays completely offline by default. Whenever you wish, you can connect{' '}
+                    <strong className="font-medium text-[var(--ink-primary)]">DeepSeek</strong>, local{' '}
+                    <strong className="font-medium text-[var(--ink-primary)]">Ollama</strong>, or your own{' '}
+                    <strong className="font-medium text-[var(--ink-primary)]">OpenAI / Gemini</strong> key to synthesize calm reflections and ask your archive questions strictly on demand.
                   </p>
                   <button
                     type="button"
@@ -527,43 +548,130 @@ export function ReviewView() {
                     className="px-3.5 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                     style={{ borderColor: 'var(--border-strong)' }}
                   >
-                    Configure Optional AI in Settings
+                    Configure DeepSeek / AI in Settings
                   </button>
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {/* Synthesize / Ask Archive switcher */}
+                  <div
+                    className="inline-flex p-0.5 rounded-lg border text-[11px]"
+                    style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setAiTab('synthesize')}
+                      className="px-2.5 py-1 rounded-md font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: aiTab === 'synthesize' ? 'var(--bg-surface)' : 'transparent',
+                        color: aiTab === 'synthesize' ? 'var(--ink-primary)' : 'var(--ink-secondary)'
+                      }}
+                    >
+                      Synthesize
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiTab('ask')}
+                      className="px-2.5 py-1 rounded-md font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: aiTab === 'ask' ? 'var(--bg-surface)' : 'transparent',
+                        color: aiTab === 'ask' ? 'var(--ink-primary)' : 'var(--ink-secondary)'
+                      }}
+                    >
+                      Ask Archive
+                    </button>
+                  </div>
+
                   {aiError && (
-                    <div className="p-3 rounded-xl text-xs border border-[#B85D3B]/40 bg-[#B85D3B]/10 text-[var(--ink-primary)]">
+                    <div className="p-3 rounded-xl text-xs border border-[#DF8B62]/40 bg-[#DF8B62]/10 text-[var(--ink-primary)]">
                       {aiError}
                     </div>
                   )}
 
-                  {aiResult ? (
-                    <div className="space-y-2.5 text-xs leading-relaxed selectable">
-                      <p className="text-[var(--ink-primary)]">{aiResult.summary}</p>
-                      {aiResult.patterns.length > 0 && (
-                        <ul className="space-y-1 text-[var(--ink-secondary)]">
-                          {aiResult.patterns.map((p, i) => (
-                            <li key={i}>• {p}</li>
-                          ))}
-                        </ul>
-                      )}
-                      <p className="font-serif-editorial italic text-[16px] text-[var(--accent-meridian)]">
-                        “{aiResult.encouragement}”
+                  {aiTab === 'synthesize' ? (
+                    aiResult ? (
+                      <div className="space-y-2.5 text-xs leading-relaxed selectable">
+                        <p className="text-[var(--ink-primary)]">{aiResult.summary}</p>
+                        {aiResult.patterns.length > 0 && (
+                          <ul className="space-y-1 text-[var(--ink-secondary)]">
+                            {aiResult.patterns.map((p, i) => (
+                              <li key={i}>• {p}</li>
+                            ))}
+                          </ul>
+                        )}
+                        <p className="font-serif-editorial italic text-[15px] text-[var(--accent-meridian)]">
+                          “{aiResult.encouragement}”
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                        Ready to synthesize a gentle reflection for{' '}
+                        <strong className="font-medium text-[var(--ink-primary)]">{rangeSpan.label}</strong> using{' '}
+                        <span className="font-mono-horology">{settings.ai.model}</span>. Nothing is ever sent automatically.
                       </p>
-                    </div>
+                    )
                   ) : (
-                    <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                      Ready to synthesize a gentle reflection for{' '}
-                      <strong className="font-medium text-[var(--ink-primary)]">{rangeSpan.label}</strong> using{' '}
-                      <span className="font-mono-horology">{settings.ai.model}</span>. Nothing is ever sent automatically.
-                    </p>
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          'What lifted my energy most?',
+                          'Notice small wins I overlooked',
+                          'Suggest a gentle rhythm for tomorrow'
+                        ].map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => void handleAskArchive(q)}
+                            className="px-2.5 py-1 rounded-full border text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                            style={{ borderColor: 'var(--border-hairline)' }}
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          void handleAskArchive()
+                        }}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border"
+                        style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
+                      >
+                        <input
+                          value={askInput}
+                          onChange={(e) => setAskInput(e.target.value)}
+                          placeholder="Ask anything about your recorded days (English or 中文)..."
+                          className="flex-1 bg-transparent text-xs outline-none selectable"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!askInput.trim() || askLoading}
+                          className="w-6 h-6 rounded-md flex items-center justify-center disabled:opacity-35 cursor-pointer"
+                          style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+                        >
+                          <Send size={11} />
+                        </button>
+                      </form>
+
+                      {askLoading && (
+                        <p className="text-xs text-[var(--ink-tertiary)]">Reading your local archive…</p>
+                      )}
+                      {askAnswer && !askLoading && (
+                        <div
+                          className="p-3 rounded-xl border text-xs leading-relaxed whitespace-pre-wrap selectable text-[var(--ink-primary)] max-h-[200px] overflow-y-auto"
+                          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
+                        >
+                          {askAnswer}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
             </div>
 
-            {settings.ai.enabled && (
+            {settings.ai.enabled && aiTab === 'synthesize' && (
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"

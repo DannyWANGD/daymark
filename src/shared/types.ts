@@ -2,9 +2,11 @@ export type EnergyLevel = 'high' | 'neutral' | 'low' | 'restorative'
 
 export type ThemeMode = 'alabaster' | 'obsidian'
 
+export type FontPreset = 'swiss' | 'atelier' | 'gallery'
+
 export type TimelineDensity = 'compact' | 'balanced' | 'expanded'
 
-export type AIProviderType = 'none' | 'ollama' | 'openai' | 'gemini'
+export type AIProviderType = 'none' | 'deepseek' | 'ollama' | 'openai' | 'gemini'
 
 export interface SubCategory {
   id: string
@@ -62,6 +64,7 @@ export interface AIReviewConfig {
 
 export interface AppSettings {
   theme: ThemeMode
+  fontPreset: FontPreset
   globalHotkey: string
   snapMinutes: 5 | 15 | 30
   timelineDensity: TimelineDensity
@@ -108,6 +111,20 @@ export interface AIReviewResult {
   rawText: string
 }
 
+export interface AITestResult {
+  ok: boolean
+  message: string
+  latencyMs?: number
+}
+
+export interface AIParsedTraceDraft {
+  startMin: number
+  endMin: number
+  title: string
+  categoryId: string
+  note?: string
+}
+
 export interface DaymarkAPI {
   // Bootstrap & Vault
   getBootstrap: () => Promise<AppBootstrap>
@@ -144,8 +161,11 @@ export interface DaymarkAPI {
   searchVault: (query: string) => Promise<SearchHit[]>
   exportArchive: (req: ExportRequest) => Promise<ExportResult>
 
-  // Opt-in AI Review
+  // Opt-in AI Review & DeepSeek tools
   generateAIReflection: (days: DayRecord[], rangeLabel: string) => Promise<AIReviewResult>
+  askArchiveAI: (days: DayRecord[], rangeLabel: string, question: string) => Promise<string>
+  parseNaturalLogAI: (text: string, date: string) => Promise<AIParsedTraceDraft[]>
+  testAIConnection: (config: AIReviewConfig) => Promise<AITestResult>
 
   // Window & System
   windowMinimize: () => Promise<void>

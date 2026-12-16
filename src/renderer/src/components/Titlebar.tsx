@@ -28,8 +28,8 @@ export function Titlebar() {
       {/* Left: Brand & Live Ongoing Pulse */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="flex items-center gap-2 text-[var(--ink-primary)]">
-          <DaymarkEmblem size={18} />
-          <span className="font-serif-editorial text-[19px] leading-none tracking-tight">Daymark</span>
+          <DaymarkEmblem size={17} />
+          <span className="font-serif-editorial text-[16px] leading-none font-medium">Daymark</span>
         </div>
 
         {ongoing && (
@@ -82,7 +82,7 @@ export function Titlebar() {
           type="button"
           onClick={() => void toggleTheme()}
           className="w-7 h-7 rounded-md flex items-center justify-center transition-colors text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-          title={`Switch to ${settings.theme === 'alabaster' ? 'Obsidian' : 'Alabaster'} theme (D)`}
+          title={`Switch to ${settings.theme === 'alabaster' ? 'Warm Dusk' : 'Alabaster'} theme (D)`}
         >
           {settings.theme === 'alabaster' ? <Moon size={13.5} strokeWidth={1.7} /> : <Sun size={13.5} strokeWidth={1.7} />}
         </button>

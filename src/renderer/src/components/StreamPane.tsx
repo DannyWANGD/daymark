@@ -1,4 +1,4 @@
-import { Camera, CornerDownLeft, Square } from 'lucide-react'
+import { Camera, CornerDownLeft, Sparkles, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   formatDuration,
@@ -16,15 +16,21 @@ export function StreamPane() {
     day,
     selectedDate,
     categories,
+    settings,
     selectedTraceId,
     selectTrace,
     submitStreamLine,
-    stopOngoingTrace
+    importParsedTraces,
+    stopOngoingTrace,
+    showToast
   } = useDaymarkStore()
 
   const [input, setInput] = useState('')
   const [fallbackCatId, setFallbackCatId] = useState<string>(categories[0]?.id || 'craft')
   const [nowMin, setNowMin] = useState(() => getNowMinutes())
+  const [backfillOpen, setBackfillOpen] = useState(false)
+  const [backfillText, setBackfillText] = useState('')
+  const [backfillBusy, setBackfillBusy] = useState(false)
   const listEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -49,6 +55,25 @@ export function StreamPane() {
     await submitStreamLine(input.trim(), fallbackCatId)
     setInput('')
     setTimeout(() => listEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 60)
+  }
+
+  const handleAiBackfill = async () => {
+    if (!backfillText.trim() || backfillBusy) return
+    setBackfillBusy(true)
+    try {
+      const drafts = await window.daymark.parseNaturalLogAI(backfillText.trim(), selectedDate)
+      if (drafts.length === 0) {
+        showToast('Could not detect time ranges in that note')
+      } else {
+        await importParsedTraces(drafts)
+        setBackfillText('')
+        setBackfillOpen(false)
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'AI backfill failed')
+    } finally {
+      setBackfillBusy(false)
+    }
   }
 
   return (
@@ -230,10 +255,56 @@ export function StreamPane() {
           })}
         </div>
 
-        <p className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
-          Shorthand: <span className="opacity-85">#pillar</span> · <span className="opacity-85">@14:15</span> ·{' '}
-          <span className="opacity-85">@09:00-10:30</span>
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
+            Shorthand: <span className="opacity-85">#category</span> · <span className="opacity-85">@14:15</span> ·{' '}
+            <span className="opacity-85">@09:00-10:30</span>
+          </p>
+          {settings.ai.enabled && (
+            <button
+              type="button"
+              onClick={() => setBackfillOpen((o) => !o)}
+              className="flex items-center gap-1 text-[10.5px] font-medium transition-colors cursor-pointer shrink-0"
+              style={{ color: 'var(--accent-meridian)' }}
+            >
+              <Sparkles size={11} />
+              <span>AI Backfill</span>
+            </button>
+          )}
+        </div>
+
+        {settings.ai.enabled && backfillOpen && (
+          <div
+            className="p-2.5 rounded-xl border space-y-2"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+          >
+            <textarea
+              value={backfillText}
+              onChange={(e) => setBackfillText(e.target.value)}
+              rows={3}
+              placeholder="Describe forgotten hours casually (English or 中文), e.g. 9:00-11:00 coding, then 30 min walk..."
+              className="w-full bg-transparent text-xs outline-none resize-none selectable leading-relaxed"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBackfillOpen(false)}
+                className="px-2.5 py-1 text-[11px] text-[var(--ink-secondary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!backfillText.trim() || backfillBusy}
+                onClick={() => void handleAiBackfill()}
+                className="px-3 py-1 rounded-lg text-[11px] font-medium disabled:opacity-40 cursor-pointer"
+                style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+              >
+                {backfillBusy ? 'Parsing…' : 'Parse into Timeline'}
+              </button>
+            </div>
+          </div>
+        )}
       </form>
     </div>
   )

@@ -6,7 +6,12 @@ import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
 import { applyStreamSwitch, closeOngoingTraces, parseStreamInput } from '@shared/streamParser'
 import { getNowMinutes, toDateKey } from '@shared/time'
 import type { AppBootstrap, AppSettings, Category, DayRecord, ExportRequest } from '@shared/types'
-import { synthesizeAIReflection } from './aiService'
+import {
+  askArchiveWithAI,
+  parseNaturalLogWithAI,
+  synthesizeAIReflection,
+  testAIConnection
+} from './aiService'
 import { readVaultPointer, writeVaultPointer } from './appConfig'
 import { VaultService } from './vaultService'
 
@@ -68,7 +73,7 @@ function loadRendererRoute(win: BrowserWindow, hash = ''): void {
 }
 
 function createMainWindow(): BrowserWindow {
-  const bg = cachedSettings.theme === 'obsidian' ? '#0E0F11' : '#F7F5F0'
+  const bg = cachedSettings.theme === 'obsidian' ? '#1D1C1A' : '#F7F5F0'
   const win = new BrowserWindow({
     width: 1340,
     height: 860,
@@ -417,6 +422,31 @@ function registerIpcHandlers(): void {
       vaultService.loadCategories()
     ])
     return synthesizeAIReflection(settings.ai, days, categories, rangeLabel)
+  })
+
+  ipcMain.handle(
+    'daymark:ask-archive-ai',
+    async (_e, days: DayRecord[], rangeLabel: string, question: string) => {
+      if (!vaultService) throw new Error('Vault not initialized')
+      const [settings, categories] = await Promise.all([
+        vaultService.loadSettings(),
+        vaultService.loadCategories()
+      ])
+      return askArchiveWithAI(settings.ai, days, categories, rangeLabel, question)
+    }
+  )
+
+  ipcMain.handle('daymark:parse-natural-log-ai', async (_e, text: string, date: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const [settings, categories] = await Promise.all([
+      vaultService.loadSettings(),
+      vaultService.loadCategories()
+    ])
+    return parseNaturalLogWithAI(settings.ai, text, categories, date)
+  })
+
+  ipcMain.handle('daymark:test-ai-connection', async (_e, config) => {
+    return testAIConnection(config)
   })
 
   // Window controls

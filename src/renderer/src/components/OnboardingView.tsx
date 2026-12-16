@@ -45,7 +45,7 @@ export function OnboardingView() {
         }}
       >
         {settings.theme === 'alabaster' ? <Moon size={13} /> : <Sun size={13} />}
-        <span>{settings.theme === 'alabaster' ? 'Obsidian' : 'Alabaster'}</span>
+        <span>{settings.theme === 'alabaster' ? 'Warm Dusk' : 'Alabaster'}</span>
       </button>
 
       <div
@@ -63,7 +63,7 @@ export function OnboardingView() {
               Daymark · Local Archive
             </span>
           </div>
-          <h1 className="font-serif-editorial text-[42px] leading-[1.06] text-[var(--ink-primary)]">
+          <h1 className="font-serif-editorial text-[34px] leading-[1.12] text-[var(--ink-primary)]">
             Quiet markers of a life in motion.
           </h1>
           <p className="text-[13.5px] leading-relaxed text-[var(--ink-secondary)]">

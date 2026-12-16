@@ -3,6 +3,7 @@ import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
 import { applyStreamSwitch, closeOngoingTraces, parseStreamInput } from '@shared/streamParser'
 import { clampMinute, createId, getNowMinutes, toDateKey } from '@shared/time'
 import type {
+  AIParsedTraceDraft,
   AppBootstrap,
   AppSettings,
   Category,
@@ -55,6 +56,7 @@ interface DaymarkState {
   duplicateTrace: (traceId: string, newStartMin: number) => Promise<void>
   deleteTrace: (traceId: string) => Promise<void>
   submitStreamLine: (rawInput: string, fallbackCategoryId?: string) => Promise<void>
+  importParsedTraces: (drafts: AIParsedTraceDraft[]) => Promise<void>
   stopOngoingTrace: () => Promise<void>
 
   attachMediaDialog: (traceId: string) => Promise<void>
@@ -68,8 +70,9 @@ interface DaymarkState {
   applyBootstrap: (b: AppBootstrap) => void
 }
 
-function applyThemeToDocument(theme: 'alabaster' | 'obsidian'): void {
-  document.documentElement.setAttribute('data-theme', theme)
+function applyAppearanceToDocument(settings: Pick<AppSettings, 'theme' | 'fontPreset'>): void {
+  document.documentElement.setAttribute('data-theme', settings.theme)
+  document.documentElement.setAttribute('data-font', settings.fontPreset || 'swiss')
 }
 
 export const useDaymarkStore = create<DaymarkState>((set, get) => ({
@@ -91,7 +94,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   revision: 0,
 
   applyBootstrap: (b) => {
-    applyThemeToDocument(b.settings.theme)
+    applyAppearanceToDocument(b.settings)
     set({
       vaultPath: b.vaultPath,
       defaultVaultPath: b.defaultVaultPath,
@@ -161,7 +164,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       window.daymark.listDates(),
       window.daymark.getBootstrap()
     ])
-    applyThemeToDocument(bootstrap.settings.theme)
+    applyAppearanceToDocument(bootstrap.settings)
     set((s) => ({
       day,
       availableDates: dates,
@@ -324,6 +327,30 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     get().showToast(`Marked "${parsed.title}"`)
   },
 
+  importParsedTraces: async (drafts) => {
+    const day = get().day
+    if (!day || drafts.length === 0) return
+    const nowIso = new Date().toISOString()
+    const added: TraceEntry[] = drafts.map((d) => ({
+      id: createId('tr'),
+      startMin: clampMinute(d.startMin, 1435),
+      endMin: clampMinute(Math.max(d.startMin + 10, d.endMin), 1440),
+      isOngoing: false,
+      title: d.title,
+      categoryId: d.categoryId,
+      subCategoryId: null,
+      note: d.note || '',
+      energyOverride: null,
+      attachments: [],
+      source: 'stream',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    }))
+    const traces = [...day.traces, ...added].sort((a, b) => a.startMin - b.startMin)
+    await get().commitDayChange({ ...day, traces }, true)
+    get().showToast(`Added ${added.length} trace${added.length > 1 ? 's' : ''} from AI backfill`)
+  },
+
   stopOngoingTrace: async () => {
     const day = get().day
     if (!day) return
@@ -374,7 +401,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
 
   saveSettings: async (settings) => {
     const saved = await window.daymark.saveSettings(settings)
-    applyThemeToDocument(saved.theme)
+    applyAppearanceToDocument(saved)
     set((s) => ({ settings: saved, revision: s.revision + 1 }))
   },
 
@@ -382,7 +409,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     const current = get().settings
     const nextTheme = current.theme === 'alabaster' ? 'obsidian' : 'alabaster'
     const nextSettings: AppSettings = { ...current, theme: nextTheme }
-    applyThemeToDocument(nextTheme)
+    applyAppearanceToDocument(nextSettings)
     set({ settings: nextSettings })
     if (get().vaultPath) {
       await window.daymark.saveSettings(nextSettings)

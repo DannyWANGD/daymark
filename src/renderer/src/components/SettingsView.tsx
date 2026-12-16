@@ -1,13 +1,13 @@
-import { FolderOpen, Keyboard, ShieldCheck, Sparkles } from 'lucide-react'
+import { CheckCircle2, FolderOpen, Keyboard, ShieldCheck, Sparkles, Type, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { AIProviderType, AppSettings } from '@shared/types'
+import type { AIProviderType, AITestResult, AppSettings, FontPreset } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 
 const SHORTCUTS = [
   { keys: '1 – 5', desc: 'Switch primary views' },
   { keys: '← / →', desc: 'Previous / next day on Today canvas' },
   { keys: 'T', desc: 'Return to Today' },
-  { keys: 'D', desc: 'Toggle Alabaster / Obsidian theme' },
+  { keys: 'D', desc: 'Toggle Alabaster / Warm Dusk theme' },
   { keys: 'Ctrl + K', desc: 'Open Quick Trace spotlight' },
   { keys: 'Alt + Shift + Space', desc: 'System-wide Quick Trace from any app' },
   { keys: 'Ctrl + Z / Y', desc: 'Undo / Redo timeline changes' },
@@ -16,9 +16,42 @@ const SHORTCUTS = [
   { keys: 'Ctrl + V', desc: 'Paste clipboard screenshot into selected trace' }
 ]
 
+const FONT_PRESETS: {
+  id: FontPreset
+  title: string
+  spec: string
+  sampleFont: string
+}[] = [
+  {
+    id: 'swiss',
+    title: 'Swiss Minimal',
+    spec: 'Geist + IBM Plex Mono',
+    sampleFont: '"Geist Variable", sans-serif'
+  },
+  {
+    id: 'atelier',
+    title: 'Atelier Soft',
+    spec: 'Plus Jakarta + DM Sans',
+    sampleFont: '"Plus Jakarta Sans", sans-serif'
+  },
+  {
+    id: 'gallery',
+    title: 'Gallery Serif',
+    spec: 'Cormorant + DM Sans',
+    sampleFont: '"Cormorant Garamond", serif'
+  }
+]
+
+const DEEPSEEK_MODELS = [
+  { id: 'deepseek-chat', label: 'deepseek-chat (V3 · Fast)' },
+  { id: 'deepseek-reasoner', label: 'deepseek-reasoner (R1 · Deep)' }
+]
+
 export function SettingsView() {
   const { vaultPath, settings, saveSettings, initializeVault, showToast } = useDaymarkStore()
   const [draft, setDraft] = useState<AppSettings>(settings)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<AITestResult | null>(null)
 
   useEffect(() => {
     setDraft(settings)
@@ -44,10 +77,12 @@ export function SettingsView() {
   const handleProviderChange = (provider: AIProviderType) => {
     const defaults: Record<AIProviderType, { endpoint: string; model: string }> = {
       none: { endpoint: '', model: '' },
+      deepseek: { endpoint: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
       ollama: { endpoint: 'http://localhost:11434', model: 'llama3.2' },
       openai: { endpoint: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
       gemini: { endpoint: 'https://generativelanguage.googleapis.com', model: 'gemini-2.5-flash' }
     }
+    setTestResult(null)
     void commit({
       ...draft,
       ai: {
@@ -59,6 +94,18 @@ export function SettingsView() {
     })
   }
 
+  const handleTestAI = async () => {
+    setTesting(true)
+    setTestResult(null)
+    try {
+      await commit(draft)
+      const res = await window.daymark.testAIConnection(draft.ai)
+      setTestResult(res)
+    } finally {
+      setTesting(false)
+    }
+  }
+
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header */}
@@ -66,17 +113,17 @@ export function SettingsView() {
         className="shrink-0 px-6 pt-5 pb-4 border-b"
         style={{ borderColor: 'var(--border-hairline)' }}
       >
-        <h1 className="font-serif-editorial text-[30px] leading-none text-[var(--ink-primary)]">
+        <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)]">
           Settings
         </h1>
-        <p className="mt-1.5 text-xs text-[var(--ink-secondary)]">
-          Local vault ownership, visual calm, system tray ergonomics, and opt-in AI configuration.
+        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+          Local vault ownership, typography, visual calm, system tray ergonomics, and opt-in DeepSeek / AI configuration.
         </p>
       </div>
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto px-6 py-5">
-        <div className="max-w-[820px] space-y-5 pb-8">
+        <div className="max-w-[840px] space-y-5 pb-8">
           {/* Local Vault Section */}
           <section
             className="p-5 rounded-2xl border space-y-4"
@@ -89,7 +136,7 @@ export function SettingsView() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck size={16} style={{ color: 'var(--accent-meridian)' }} />
-                <h2 className="font-serif-editorial text-[22px] leading-none text-[var(--ink-primary)]">
+                <h2 className="font-serif-editorial text-[19px] leading-none text-[var(--ink-primary)]">
                   Local Vault Storage
                 </h2>
               </div>
@@ -135,24 +182,37 @@ export function SettingsView() {
             </div>
           </section>
 
-          {/* Appearance & Ergonomics */}
+          {/* Appearance & Typography */}
           <section
-            className="p-5 rounded-2xl border space-y-4"
+            className="p-5 rounded-2xl border space-y-5"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-hairline)',
               boxShadow: 'var(--shadow-subtle)'
             }}
           >
-            <h2 className="font-serif-editorial text-[22px] leading-none text-[var(--ink-primary)]">
-              Appearance & Desktop Ergonomics
+            <h2 className="font-serif-editorial text-[19px] leading-none text-[var(--ink-primary)]">
+              Appearance, Typography & Ergonomics
             </h2>
 
+            {/* Theme Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {(
                 [
-                  { id: 'alabaster', title: 'Alabaster Paper', desc: 'Warm daylight paper & charcoal ink' },
-                  { id: 'obsidian', title: 'Obsidian Ink', desc: 'Matte evening slate & warm bone typography' }
+                  {
+                    id: 'alabaster',
+                    title: 'Alabaster Paper',
+                    desc: 'Warm sunlit paper & soft carbon ink',
+                    swatchBg: '#F7F5F0',
+                    swatchFg: '#1B1A18'
+                  },
+                  {
+                    id: 'obsidian',
+                    title: 'Warm Dusk',
+                    desc: 'Lifted warm charcoal & parchment text — gentle on the eyes',
+                    swatchBg: '#1D1C1A',
+                    swatchFg: '#E8E4DB'
+                  }
                 ] as const
               ).map((t) => {
                 const active = draft.theme === t.id
@@ -161,17 +221,64 @@ export function SettingsView() {
                     key={t.id}
                     type="button"
                     onClick={() => void commit({ ...draft, theme: t.id }, `Switched to ${t.title}`)}
-                    className="p-3.5 rounded-xl border text-left transition-all cursor-pointer"
+                    className="p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3"
                     style={{
                       backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                       borderColor: active ? 'var(--ink-primary)' : 'var(--border-hairline)'
                     }}
                   >
-                    <div className="text-[13px] font-medium text-[var(--ink-primary)]">{t.title}</div>
-                    <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">{t.desc}</div>
+                    <span
+                      className="w-8 h-8 rounded-lg border shrink-0 flex items-center justify-center text-xs font-medium"
+                      style={{
+                        backgroundColor: t.swatchBg,
+                        color: t.swatchFg,
+                        borderColor: 'var(--border-strong)'
+                      }}
+                    >
+                      Aa
+                    </span>
+                    <div>
+                      <div className="text-[13px] font-medium text-[var(--ink-primary)]">{t.title}</div>
+                      <div className="text-[11px] text-[var(--ink-secondary)] mt-0.5">{t.desc}</div>
+                    </div>
                   </button>
                 )
               })}
+            </div>
+
+            {/* Minimalist Typography Preset Picker */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider font-medium text-[var(--ink-tertiary)]">
+                <Type size={12} />
+                <span>Typography Pairing</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {FONT_PRESETS.map((fp) => {
+                  const active = (draft.fontPreset || 'swiss') === fp.id
+                  return (
+                    <button
+                      key={fp.id}
+                      type="button"
+                      onClick={() => void commit({ ...draft, fontPreset: fp.id }, `Typography: ${fp.title}`)}
+                      className="p-3 rounded-xl border text-left transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                        borderColor: active ? 'var(--ink-primary)' : 'var(--border-hairline)'
+                      }}
+                    >
+                      <div
+                        className="text-[17px] leading-snug text-[var(--ink-primary)]"
+                        style={{ fontFamily: fp.sampleFont }}
+                      >
+                        {fp.title}
+                      </div>
+                      <div className="font-mono-horology text-[10.5px] text-[var(--ink-tertiary)] mt-1">
+                        {fp.spec}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
@@ -223,12 +330,12 @@ export function SettingsView() {
                 type="checkbox"
                 checked={draft.closeToTray}
                 onChange={(e) => void commit({ ...draft, closeToTray: e.target.checked })}
-                className="w-4 h-4 accent-[#B85D3B] cursor-pointer"
+                className="w-4 h-4 accent-[#DF8B62] cursor-pointer"
               />
             </label>
           </section>
 
-          {/* Opt-in AI Review Section */}
+          {/* Opt-in AI Review Section — with Dedicated DeepSeek Provider */}
           <section
             className="p-5 rounded-2xl border space-y-4"
             style={{
@@ -240,8 +347,8 @@ export function SettingsView() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles size={15} style={{ color: 'var(--accent-meridian)' }} />
-                <h2 className="font-serif-editorial text-[22px] leading-none text-[var(--ink-primary)]">
-                  Optional AI Reflection (BYOK / Local Ollama)
+                <h2 className="font-serif-editorial text-[19px] leading-none text-[var(--ink-primary)]">
+                  Optional AI Companion (DeepSeek / Ollama / BYOK)
                 </h2>
               </div>
               <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
@@ -254,24 +361,24 @@ export function SettingsView() {
                   onChange={(e) =>
                     void commit(
                       { ...draft, ai: { ...draft.ai, enabled: e.target.checked } },
-                      e.target.checked ? 'AI Reflection enabled on demand' : 'Returned to 100% offline mode'
+                      e.target.checked ? 'AI Companion enabled on demand' : 'Returned to 100% offline mode'
                     )
                   }
-                  className="w-4 h-4 accent-[#B85D3B] cursor-pointer"
+                  className="w-4 h-4 accent-[#DF8B62] cursor-pointer"
                 />
               </label>
             </div>
 
             <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-              Strictly on-demand. Daymark never sends a single byte until you enable this option and explicitly press{' '}
-              <strong className="font-medium text-[var(--ink-primary)]">Synthesize Reflection</strong> inside the Review tab.
+              Strictly on-demand. When enabled, you can use AI inside <strong className="font-medium text-[var(--ink-primary)]">Review</strong> (synthesize reflections & ask your archive questions) and inside <strong className="font-medium text-[var(--ink-primary)]">Today → Stream</strong> (turn a casual paragraph into 24-hour time blocks).
             </p>
 
             {draft.ai.enabled && (
-              <div className="space-y-3 pt-1">
-                <div className="grid grid-cols-3 gap-2">
+              <div className="space-y-3.5 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
+                      { id: 'deepseek', label: 'DeepSeek' },
                       { id: 'ollama', label: 'Local Ollama' },
                       { id: 'openai', label: 'OpenAI-Compatible' },
                       { id: 'gemini', label: 'Google Gemini' }
@@ -281,7 +388,7 @@ export function SettingsView() {
                       key={p.id}
                       type="button"
                       onClick={() => handleProviderChange(p.id)}
-                      className="px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer"
+                      className="px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer transition-colors"
                       style={{
                         backgroundColor: draft.ai.provider === p.id ? 'var(--ink-primary)' : 'var(--bg-elevated)',
                         borderColor: draft.ai.provider === p.id ? 'var(--ink-primary)' : 'var(--border-hairline)',
@@ -292,6 +399,30 @@ export function SettingsView() {
                     </button>
                   ))}
                 </div>
+
+                {/* DeepSeek quick model switcher */}
+                {draft.ai.provider === 'deepseek' && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {DEEPSEEK_MODELS.map((m) => {
+                      const active = draft.ai.model === m.id
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => void commit({ ...draft, ai: { ...draft.ai, model: m.id } })}
+                          className="px-2.5 py-1 rounded-lg border font-mono-horology text-[11px] cursor-pointer"
+                          style={{
+                            backgroundColor: active ? 'var(--accent-meridian-soft)' : 'transparent',
+                            borderColor: active ? 'var(--accent-meridian)' : 'var(--border-hairline)',
+                            color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)'
+                          }}
+                        >
+                          {m.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {draft.ai.provider !== 'gemini' && (
@@ -328,19 +459,42 @@ export function SettingsView() {
                 {draft.ai.provider !== 'ollama' && (
                   <div>
                     <label className="block text-[10.5px] uppercase tracking-wider font-medium text-[var(--ink-tertiary)] mb-1">
-                      API Key (Stored Locally Only)
+                      {draft.ai.provider === 'deepseek' ? 'DeepSeek API Key (sk-..., Stored Locally Only)' : 'API Key (Stored Locally Only)'}
                     </label>
                     <input
                       type="password"
                       value={draft.ai.apiKey}
                       onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, apiKey: e.target.value } })}
-                      onBlur={() => void commit(draft, 'Saved AI key locally')}
-                      placeholder="Paste your personal API key..."
+                      onBlur={() => void commit(draft, 'Saved API key locally')}
+                      placeholder={draft.ai.provider === 'deepseek' ? 'sk-...' : 'Paste your personal API key...'}
                       className="w-full px-3 py-1.5 rounded-lg border font-mono-horology text-xs outline-none selectable"
                       style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
                     />
                   </div>
                 )}
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={testing}
+                    onClick={() => void handleTestAI()}
+                    className="px-3.5 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] disabled:opacity-40 cursor-pointer"
+                    style={{ borderColor: 'var(--border-strong)' }}
+                  >
+                    {testing ? 'Testing Connection…' : 'Test Connection'}
+                  </button>
+
+                  {testResult && (
+                    <span className="flex items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+                      {testResult.ok ? (
+                        <CheckCircle2 size={14} className="text-[#5C7C66] shrink-0" />
+                      ) : (
+                        <XCircle size={14} className="text-[#DF8B62] shrink-0" />
+                      )}
+                      <span className="selectable">{testResult.message}</span>
+                    </span>
+                  )}
+                </div>
               </div>
             )}
           </section>
@@ -356,7 +510,7 @@ export function SettingsView() {
           >
             <div className="flex items-center gap-2">
               <Keyboard size={15} className="text-[var(--ink-secondary)]" />
-              <h2 className="font-serif-editorial text-[22px] leading-none text-[var(--ink-primary)]">
+              <h2 className="font-serif-editorial text-[19px] leading-none text-[var(--ink-primary)]">
                 Keyboard Craft
               </h2>
             </div>
