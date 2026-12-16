@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Redo2, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Redo2, Sparkles, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import {
   addDays,
@@ -22,15 +22,18 @@ export function TodayView() {
     updateHeadline,
     rightPaneMode,
     setRightPaneMode,
+    setActiveView,
     settings,
     saveSettings,
     undoStack,
     redoStack,
     undo,
-    redo
+    redo,
+    showToast
   } = useDaymarkStore()
 
   const [headlineDraft, setHeadlineDraft] = useState('')
+  const [namingBusy, setNamingBusy] = useState(false)
   const todayKey = toDateKey()
   const isToday = selectedDate === todayKey
   const dateObj = parseDateKey(selectedDate)
@@ -54,6 +57,32 @@ export function TodayView() {
 
   const handleDensity = (density: TimelineDensity) => {
     void saveSettings({ ...settings, timelineDensity: density })
+  }
+
+  const handleAutoHeadline = async () => {
+    if (!day || namingBusy) return
+    if (!settings.ai.enabled) {
+      setActiveView('settings')
+      showToast('Enable DeepSeek / AI in Settings first')
+      return
+    }
+    if (day.traces.length === 0) {
+      showToast('Record at least one trace before drafting a headline')
+      return
+    }
+    setNamingBusy(true)
+    try {
+      const suggestion = await window.daymark.generateHeadlineAI(day)
+      if (suggestion) {
+        setHeadlineDraft(suggestion)
+        await updateHeadline(suggestion)
+        showToast('Drafted headline with AI')
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not draft headline')
+    } finally {
+      setNamingBusy(false)
+    }
   }
 
   return (
@@ -106,25 +135,54 @@ export function TodayView() {
             )}
           </div>
 
-          {/* Inline Editable Italic Daily Headline */}
-          <input
-            value={headlineDraft}
-            onChange={(e) => setHeadlineDraft(e.target.value)}
-            onBlur={() => {
-              if (headlineDraft !== (day?.headline || '')) {
-                void updateHeadline(headlineDraft)
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-            }}
-            placeholder="Name this day in a single quiet line..."
-            className="mt-2 w-full max-w-[640px] bg-transparent font-italic-editorial text-[17.5px] text-[var(--ink-secondary)] focus:text-[var(--ink-primary)] outline-none selectable"
-          />
+          {/* Inline Editable Italic Daily Headline + Auto-Headline AI Button */}
+          <div className="mt-2 flex items-center gap-2 max-w-[680px]">
+            <input
+              value={headlineDraft}
+              onChange={(e) => setHeadlineDraft(e.target.value)}
+              onBlur={() => {
+                if (headlineDraft !== (day?.headline || '')) {
+                  void updateHeadline(headlineDraft)
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              }}
+              placeholder="Name this day in a single quiet line..."
+              className="flex-1 min-w-0 bg-transparent font-italic-editorial text-[17.5px] text-[var(--ink-secondary)] focus:text-[var(--ink-primary)] outline-none selectable"
+            />
+            {settings.ai.enabled && (
+              <button
+                type="button"
+                disabled={namingBusy}
+                onClick={() => void handleAutoHeadline()}
+                className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-40 cursor-pointer"
+                style={{ borderColor: 'var(--border-hairline)', color: 'var(--accent-meridian)' }}
+                title="Draft a headline for today with AI"
+              >
+                <Sparkles size={10.5} />
+                <span>{namingBusy ? 'Drafting…' : 'AI Title'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Right Controls: Momentum Coverage, Zoom Density, Undo/Redo */}
+        {/* Right Controls: Prominent AI Reflect CTA, Momentum Coverage, Zoom Density, Undo/Redo */}
         <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveView('review')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--ink-primary)'
+            }}
+            title="Open Editorial Reflection & AI Studio"
+          >
+            <Sparkles size={13} style={{ color: 'var(--accent-meridian)' }} />
+            <span>AI Reflect</span>
+          </button>
           <div className="text-right">
             <div className="font-mono-horology text-xs font-medium text-[var(--ink-primary)]">
               {formatDuration(loggedMinutes)} logged

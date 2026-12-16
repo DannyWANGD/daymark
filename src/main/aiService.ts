@@ -8,6 +8,8 @@ import type {
   DayRecord
 } from '@shared/types'
 
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
+
 const REFLECTION_SYSTEM_PROMPT = `You are a calm, perceptive journal companion inside Daymark, a personal hourly life archive.
 Your voice is mature, grounded, warmly optimistic, and understated—never preachy, never corporate, and never guilt-inducing.
 Analyze the user's recorded days and return valid JSON with this exact shape:
@@ -20,6 +22,37 @@ Analyze the user's recorded days and return valid JSON with this exact shape:
 const ASK_SYSTEM_PROMPT = `You are a calm, perceptive companion inside Daymark, a local-first hourly life archive.
 Answer the user's question based strictly on their recorded traces, headlines, reflections, and circadian patterns.
 Respond warmly, clearly, and concisely in plain prose or short bullet points. Never scold or lecture; always ground observations in real hours from the archive. Match the language of the user's question (English or Chinese).`
+
+export function resolveChatCompletionsUrl(rawEndpoint: string, fallbackBase: string): string {
+  const cleaned = (rawEndpoint || fallbackBase).trim().replace(/\/+$/, '')
+  if (/\/chat\/completions$/i.test(cleaned)) {
+    return cleaned
+  }
+  if (/\/v\d+$/i.test(cleaned)) {
+    return `${cleaned}/chat/completions`
+  }
+  return `${cleaned}/v1/chat/completions`
+}
+
+function formatFetchError(err: unknown, targetUrl: string): Error {
+  const host = (() => {
+    try {
+      return new URL(targetUrl).host
+    } catch {
+      return targetUrl
+    }
+  })()
+  const baseMsg = err instanceof Error ? err.message : String(err)
+  const cause = err instanceof Error && 'cause' in err ? (err as { cause?: unknown }).cause : undefined
+  const causeDetail =
+    cause && typeof cause === 'object' && 'code' in cause
+      ? String((cause as { code?: unknown }).code)
+      : cause instanceof Error
+        ? cause.message
+        : ''
+  const detail = causeDetail ? `${baseMsg} (${causeDetail})` : baseMsg
+  return new Error(`Network request to ${host} failed: ${detail}. Check Endpoint URL, proxy/VPN, or API key.`)
+}
 
 function buildArchiveContext(days: DayRecord[], categories: Category[], rangeLabel: string): string {
   const catMap = new Map(categories.map((c) => [c.id, c]))
@@ -43,11 +76,24 @@ function buildArchiveContext(days: DayRecord[], categories: Category[], rangeLab
   return lines.join('\n')
 }
 
+async function performFetch(
+  fetchImpl: FetchLike,
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  try {
+    return await fetchImpl(url, init)
+  } catch (err) {
+    throw formatFetchError(err, url)
+  }
+}
+
 async function callProviderChat(
   config: AIReviewConfig,
   systemPrompt: string,
   userPrompt: string,
-  expectJson = false
+  expectJson = false,
+  fetchImpl: FetchLike = globalThis.fetch
 ): Promise<string> {
   if (!config.enabled || config.provider === 'none') {
     throw new Error('AI is currently disabled. Enable it in Settings first.')
@@ -57,8 +103,8 @@ async function callProviderChat(
     if (!config.apiKey.trim()) {
       throw new Error('Please enter your DeepSeek API key in Settings.')
     }
-    const base = (config.endpoint || 'https://api.deepseek.com/v1').replace(/\/+$/, '')
-    const model = config.model || 'deepseek-chat'
+    const url = resolveChatCompletionsUrl(config.endpoint, 'https://api.deepseek.com/v1')
+    const model = config.model.trim() || 'deepseek-chat'
     const isReasoner = model.includes('reasoner')
     const body: Record<string, unknown> = {
       model,
@@ -74,7 +120,7 @@ async function callProviderChat(
       }
     }
 
-    const res = await fetch(`${base}/chat/completions`, {
+    const res = await performFetch(fetchImpl, url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -83,7 +129,7 @@ async function callProviderChat(
       body: JSON.stringify(body)
     })
     if (!res.ok) {
-      throw new Error(`DeepSeek API error (${res.status}): ${await res.text()}`)
+      throw new Error(`DeepSeek API error (${res.status}): ${(await res.text()).slice(0, 300)}`)
     }
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>
@@ -92,12 +138,13 @@ async function callProviderChat(
   }
 
   if (config.provider === 'ollama') {
-    const base = (config.endpoint || 'http://localhost:11434').replace(/\/+$/, '')
-    const res = await fetch(`${base}/api/chat`, {
+    const base = (config.endpoint || 'http://localhost:11434').trim().replace(/\/+$/, '')
+    const url = `${base}/api/chat`
+    const res = await performFetch(fetchImpl, url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: config.model || 'llama3.2',
+        model: config.model.trim() || 'llama3.2',
         stream: false,
         ...(expectJson ? { format: 'json' } : {}),
         messages: [
@@ -107,7 +154,7 @@ async function callProviderChat(
       })
     })
     if (!res.ok) {
-      throw new Error(`Ollama request failed (${res.status}): ${await res.text()}`)
+      throw new Error(`Ollama request failed (${res.status}): ${(await res.text()).slice(0, 300)}`)
     }
     const data = (await res.json()) as { message?: { content?: string } }
     return data.message?.content || ''
@@ -117,15 +164,15 @@ async function callProviderChat(
     if (!config.apiKey.trim()) {
       throw new Error('Please configure your OpenAI-compatible API key in Settings.')
     }
-    const base = (config.endpoint || 'https://api.openai.com/v1').replace(/\/+$/, '')
-    const res = await fetch(`${base}/chat/completions`, {
+    const url = resolveChatCompletionsUrl(config.endpoint, 'https://api.openai.com/v1')
+    const res = await performFetch(fetchImpl, url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${config.apiKey.trim()}`
       },
       body: JSON.stringify({
-        model: config.model || 'gpt-4o-mini',
+        model: config.model.trim() || 'gpt-4o-mini',
         temperature: 0.6,
         messages: [
           { role: 'system', content: systemPrompt },
@@ -134,7 +181,7 @@ async function callProviderChat(
       })
     })
     if (!res.ok) {
-      throw new Error(`OpenAI-compatible request failed (${res.status}): ${await res.text()}`)
+      throw new Error(`OpenAI-compatible request failed (${res.status}): ${(await res.text()).slice(0, 300)}`)
     }
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>
@@ -146,9 +193,9 @@ async function callProviderChat(
     if (!config.apiKey.trim()) {
       throw new Error('Please configure your Gemini API key in Settings.')
     }
-    const model = config.model || 'gemini-2.5-flash'
+    const model = config.model.trim() || 'gemini-2.5-flash'
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`
-    const res = await fetch(url, {
+    const res = await performFetch(fetchImpl, url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -161,7 +208,7 @@ async function callProviderChat(
       })
     })
     if (!res.ok) {
-      throw new Error(`Gemini request failed (${res.status}): ${await res.text()}`)
+      throw new Error(`Gemini request failed (${res.status}): ${(await res.text()).slice(0, 300)}`)
     }
     const data = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
@@ -208,10 +255,11 @@ export async function synthesizeAIReflection(
   config: AIReviewConfig,
   days: DayRecord[],
   categories: Category[],
-  rangeLabel: string
+  rangeLabel: string,
+  fetchImpl: FetchLike = globalThis.fetch
 ): Promise<AIReviewResult> {
   const context = buildArchiveContext(days, categories, rangeLabel)
-  const raw = await callProviderChat(config, REFLECTION_SYSTEM_PROMPT, context, true)
+  const raw = await callProviderChat(config, REFLECTION_SYSTEM_PROMPT, context, true, fetchImpl)
   return parseAIResponse(raw)
 }
 
@@ -220,11 +268,12 @@ export async function askArchiveWithAI(
   days: DayRecord[],
   categories: Category[],
   rangeLabel: string,
-  question: string
+  question: string,
+  fetchImpl: FetchLike = globalThis.fetch
 ): Promise<string> {
   const context = buildArchiveContext(days, categories, rangeLabel)
   const prompt = `${context}\n\nUser Question:\n${question.trim()}`
-  const raw = await callProviderChat(config, ASK_SYSTEM_PROMPT, prompt, false)
+  const raw = await callProviderChat(config, ASK_SYSTEM_PROMPT, prompt, false, fetchImpl)
   return raw.trim()
 }
 
@@ -232,7 +281,8 @@ export async function parseNaturalLogWithAI(
   config: AIReviewConfig,
   text: string,
   categories: Category[],
-  date: string
+  date: string,
+  fetchImpl: FetchLike = globalThis.fetch
 ): Promise<AIParsedTraceDraft[]> {
   const catList = categories.map((c) => `- id: "${c.id}", name: "${c.name}"`).join('\n')
   const sys = `You extract structured chronological time blocks for Daymark (${date}) from casual user notes (in English or Chinese).
@@ -253,7 +303,7 @@ Return ONLY valid JSON of the form:
 }
 Use 24-hour HH:MM format. Ensure end > start for every trace.`
 
-  const raw = await callProviderChat(config, sys, text.trim(), true)
+  const raw = await callProviderChat(config, sys, text.trim(), true, fetchImpl)
   const match = raw.match(/\{[\s\S]*\}/)
   if (!match) return []
 
@@ -283,7 +333,22 @@ Use 24-hour HH:MM format. Ensure end > start for every trace.`
   }
 }
 
-export async function testAIConnection(config: AIReviewConfig): Promise<AITestResult> {
+export async function generateHeadlineWithAI(
+  config: AIReviewConfig,
+  day: DayRecord,
+  categories: Category[],
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<string> {
+  const context = buildArchiveContext([day], categories, day.date)
+  const sys = `You craft a single quiet, mature, evocative English journal headline (5 to 11 words, no quotes, no trailing period) summarizing a person's recorded day in Daymark. Warm, grounded, literary, never cliché.`
+  const raw = await callProviderChat(config, sys, context, false, fetchImpl)
+  return raw.trim().replace(/^["'“”]+|["'“”]+$/g, '').replace(/\.$/, '').slice(0, 120)
+}
+
+export async function testAIConnection(
+  config: AIReviewConfig,
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<AITestResult> {
   const started = Date.now()
   try {
     const forcedConfig: AIReviewConfig = { ...config, enabled: true }
@@ -291,7 +356,8 @@ export async function testAIConnection(config: AIReviewConfig): Promise<AITestRe
       forcedConfig,
       'Reply with only the single word: Ready',
       'Ping',
-      false
+      false,
+      fetchImpl
     )
     const latencyMs = Date.now() - started
     return {

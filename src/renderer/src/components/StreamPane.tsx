@@ -22,6 +22,7 @@ export function StreamPane() {
     submitStreamLine,
     importParsedTraces,
     stopOngoingTrace,
+    setActiveView,
     showToast
   } = useDaymarkStore()
 
@@ -78,6 +79,69 @@ export function StreamPane() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
+      {/* Prominent AI Paragraph Backfill Trigger at Top of Stream */}
+      <div className="px-4 pt-3 space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (!settings.ai.enabled) {
+              setActiveView('settings')
+              showToast('Enable DeepSeek / AI in Settings to use AI Backfill')
+              return
+            }
+            setBackfillOpen((o) => !o)
+          }}
+          className="w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
+          style={{
+            backgroundColor: backfillOpen ? 'var(--accent-meridian-soft)' : 'var(--bg-elevated)',
+            borderColor: backfillOpen ? 'var(--accent-meridian)' : 'var(--border-hairline)',
+            color: 'var(--ink-primary)'
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <Sparkles size={13} style={{ color: 'var(--accent-meridian)' }} />
+            <span>AI Backfill · Describe hours in plain words</span>
+          </span>
+          <span className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
+            {settings.ai.enabled ? (backfillOpen ? 'Close' : 'Open') : 'Setup'}
+          </span>
+        </button>
+
+        {settings.ai.enabled && backfillOpen && (
+          <div
+            className="p-3 rounded-xl border space-y-2.5"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+          >
+            <textarea
+              value={backfillText}
+              onChange={(e) => setBackfillText(e.target.value)}
+              rows={3}
+              placeholder="Write casually (English or 中文), e.g. 9:00-11:30 ROS2 lab, then 30m walk, lunch until 13:00..."
+              className="w-full bg-transparent text-xs outline-none resize-none selectable leading-relaxed"
+              autoFocus
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBackfillOpen(false)}
+                className="px-2.5 py-1 text-[11px] text-[var(--ink-secondary)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!backfillText.trim() || backfillBusy}
+                onClick={() => void handleAiBackfill()}
+                className="px-3.5 py-1.5 rounded-lg text-[11.5px] font-medium disabled:opacity-40 cursor-pointer"
+                style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+              >
+                {backfillBusy ? 'Parsing…' : 'Parse into Timeline'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Live Ongoing Highlight Banner */}
       {ongoing && (
         <div
@@ -255,56 +319,10 @@ export function StreamPane() {
           })}
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-mono-horology text-[10px] text-[var(--ink-tertiary)] whitespace-nowrap overflow-hidden text-ellipsis">
-            <span className="opacity-85">#cat</span> · <span className="opacity-85">@14:15</span> ·{' '}
-            <span className="opacity-85">@09:00-10:30</span>
-          </p>
-          {settings.ai.enabled && (
-            <button
-              type="button"
-              onClick={() => setBackfillOpen((o) => !o)}
-              className="flex items-center gap-1 text-[10.5px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              style={{ color: 'var(--accent-meridian)' }}
-            >
-              <Sparkles size={11} />
-              <span>AI Backfill</span>
-            </button>
-          )}
-        </div>
-
-        {settings.ai.enabled && backfillOpen && (
-          <div
-            className="p-2.5 rounded-xl border space-y-2"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
-          >
-            <textarea
-              value={backfillText}
-              onChange={(e) => setBackfillText(e.target.value)}
-              rows={3}
-              placeholder="Describe forgotten hours casually (English or 中文), e.g. 9:00-11:00 coding, then 30 min walk..."
-              className="w-full bg-transparent text-xs outline-none resize-none selectable leading-relaxed"
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setBackfillOpen(false)}
-                className="px-2.5 py-1 text-[11px] text-[var(--ink-secondary)] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!backfillText.trim() || backfillBusy}
-                onClick={() => void handleAiBackfill()}
-                className="px-3 py-1 rounded-lg text-[11px] font-medium disabled:opacity-40 cursor-pointer"
-                style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
-              >
-                {backfillBusy ? 'Parsing…' : 'Parse into Timeline'}
-              </button>
-            </div>
-          </div>
-        )}
+        <p className="font-mono-horology text-[10px] text-[var(--ink-tertiary)] whitespace-nowrap overflow-hidden text-ellipsis">
+          <span className="opacity-85">#cat</span> · <span className="opacity-85">@14:15</span> ·{' '}
+          <span className="opacity-85">@09:00-10:30</span>
+        </p>
       </form>
     </div>
   )

@@ -81,3 +81,6 @@
 - [x] Unlock **Ask Archive** Q&A inside `Review` and **AI Backfill** natural-language timeline parsing inside `Today → Stream`
 - [x] Clarify `Pillars` as `Categories & Export` with clearer workflow guidance
 - [x] Upgrade typography with **Newsreader** (true italic, zero faux-oblique), **Manrope**, **Plus Jakarta Sans**, **Geist / Geist Mono**, crisp CJK fallback (`PingFang SC / Microsoft YaHei UI`), sculptural split Date Header, and 1-click titlebar font switcher
+- [x] Switch AI networking to Electron `net.fetch` (respects Windows system proxy/VPN) with smart endpoint normalization & clear network diagnostics
+- [x] Add real-time `fs.watch` listener on `days/` and `config/` so external AI agents (e.g., Antigravity) editing local JSON files live-sync into the open Daymark window
+- [x] Elevate AI & Daily Reflection into a flagship full-width **Reflection Studio** at top of `Review` with custom **EditorialMarkdown** rendering, numbered pattern cards, Read/Edit Daily Journal toggle, prominent `Today` `AI Reflect` / `AI Title` / `AI Backfill` actions

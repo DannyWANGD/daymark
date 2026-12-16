@@ -165,6 +165,7 @@ export interface DaymarkAPI {
   generateAIReflection: (days: DayRecord[], rangeLabel: string) => Promise<AIReviewResult>
   askArchiveAI: (days: DayRecord[], rangeLabel: string, question: string) => Promise<string>
   parseNaturalLogAI: (text: string, date: string) => Promise<AIParsedTraceDraft[]>
+  generateHeadlineAI: (day: DayRecord) => Promise<string>
   testAIConnection: (config: AIReviewConfig) => Promise<AITestResult>
 
   // Window & System

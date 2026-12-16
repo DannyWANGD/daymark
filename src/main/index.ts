@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, shell, Tray } from 'electron'
-import { existsSync } from 'fs'
+import { existsSync, watch, type FSWatcher } from 'fs'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
@@ -8,6 +8,7 @@ import { getNowMinutes, toDateKey } from '@shared/time'
 import type { AppBootstrap, AppSettings, Category, DayRecord, ExportRequest } from '@shared/types'
 import {
   askArchiveWithAI,
+  generateHeadlineWithAI,
   parseNaturalLogWithAI,
   synthesizeAIReflection,
   testAIConnection
@@ -34,6 +35,55 @@ let tray: Tray | null = null
 let vaultService: VaultService | null = null
 let cachedSettings: AppSettings = DEFAULT_SETTINGS
 let isQuitting = false
+let vaultWatchers: FSWatcher[] = []
+let externalWatchTimer: ReturnType<typeof setTimeout> | null = null
+let suppressExternalWatchUntil = 0
+
+const electronFetch = (input: string, init?: RequestInit): Promise<Response> =>
+  net.fetch(input, init)
+
+function markInternalWrite(): void {
+  suppressExternalWatchUntil = Date.now() + 700
+}
+
+function stopVaultWatchers(): void {
+  for (const w of vaultWatchers) {
+    try {
+      w.close()
+    } catch {
+      // ignore
+    }
+  }
+  vaultWatchers = []
+  if (externalWatchTimer) {
+    clearTimeout(externalWatchTimer)
+    externalWatchTimer = null
+  }
+}
+
+function startVaultWatchers(): void {
+  stopVaultWatchers()
+  if (!vaultService) return
+  const root = vaultService.getVaultPath()
+  const targets = [join(root, 'days'), join(root, 'config')]
+
+  for (const dir of targets) {
+    if (!existsSync(dir)) continue
+    try {
+      const watcher = watch(dir, { recursive: true }, (_event, filename) => {
+        if (!filename || filename.endsWith('.tmp')) return
+        if (Date.now() < suppressExternalWatchUntil) return
+        if (externalWatchTimer) clearTimeout(externalWatchTimer)
+        externalWatchTimer = setTimeout(() => {
+          broadcastVaultChanged()
+        }, 260)
+      })
+      vaultWatchers.push(watcher)
+    } catch (err) {
+      console.warn(`Could not watch ${dir}:`, err)
+    }
+  }
+}
 
 function getAssetPath(fileName: string): string {
   if (app.isPackaged) {
@@ -233,7 +283,9 @@ async function hydrateVaultFromPointer(): Promise<void> {
     vaultService = new VaultService(pointer.vaultPath)
     await vaultService.ensureVaultStructure()
     cachedSettings = await vaultService.loadSettings()
+    startVaultWatchers()
   } else {
+    stopVaultWatchers()
     vaultService = null
     cachedSettings = DEFAULT_SETTINGS
   }
@@ -290,6 +342,7 @@ function registerIpcHandlers(): void {
     }
     vaultService = svc
     await writeVaultPointer(app.getPath('userData'), svc.getVaultPath())
+    startVaultWatchers()
     const bootstrap = await getBootstrapPayload()
     registerHotkey(bootstrap.settings.globalHotkey)
     broadcastVaultChanged()
@@ -319,6 +372,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('daymark:save-day', async (_e, day: DayRecord) => {
     if (!vaultService) throw new Error('Vault not initialized')
+    markInternalWrite()
     const saved = await vaultService.saveDay(day)
     broadcastVaultChanged(saved.date)
     return saved
@@ -342,6 +396,7 @@ function registerIpcHandlers(): void {
       isToday: true,
       source: 'quick-trace'
     })
+    markInternalWrite()
     const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
     broadcastVaultChanged(todayKey)
     return saved
@@ -352,6 +407,7 @@ function registerIpcHandlers(): void {
     const todayKey = toDateKey()
     const day = await vaultService.loadDay(todayKey)
     const nextTraces = closeOngoingTraces(day.traces, getNowMinutes())
+    markInternalWrite()
     const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
     broadcastVaultChanged(todayKey)
     return saved
@@ -359,6 +415,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('daymark:save-categories', async (_e, categories: Category[]) => {
     if (!vaultService) throw new Error('Vault not initialized')
+    markInternalWrite()
     const saved = await vaultService.saveCategories(categories)
     broadcastVaultChanged()
     return saved
@@ -366,6 +423,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('daymark:save-settings', async (_e, settings: AppSettings) => {
     if (!vaultService) throw new Error('Vault not initialized')
+    markInternalWrite()
     const saved = await vaultService.saveSettings(settings)
     cachedSettings = saved
     registerHotkey(saved.globalHotkey)
@@ -421,7 +479,7 @@ function registerIpcHandlers(): void {
       vaultService.loadSettings(),
       vaultService.loadCategories()
     ])
-    return synthesizeAIReflection(settings.ai, days, categories, rangeLabel)
+    return synthesizeAIReflection(settings.ai, days, categories, rangeLabel, electronFetch)
   })
 
   ipcMain.handle(
@@ -432,7 +490,7 @@ function registerIpcHandlers(): void {
         vaultService.loadSettings(),
         vaultService.loadCategories()
       ])
-      return askArchiveWithAI(settings.ai, days, categories, rangeLabel, question)
+      return askArchiveWithAI(settings.ai, days, categories, rangeLabel, question, electronFetch)
     }
   )
 
@@ -442,11 +500,20 @@ function registerIpcHandlers(): void {
       vaultService.loadSettings(),
       vaultService.loadCategories()
     ])
-    return parseNaturalLogWithAI(settings.ai, text, categories, date)
+    return parseNaturalLogWithAI(settings.ai, text, categories, date, electronFetch)
+  })
+
+  ipcMain.handle('daymark:generate-headline-ai', async (_e, day: DayRecord) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const [settings, categories] = await Promise.all([
+      vaultService.loadSettings(),
+      vaultService.loadCategories()
+    ])
+    return generateHeadlineWithAI(settings.ai, day, categories, electronFetch)
   })
 
   ipcMain.handle('daymark:test-ai-connection', async (_e, config) => {
-    return testAIConnection(config)
+    return testAIConnection(config, electronFetch)
   })
 
   // Window controls
@@ -531,6 +598,7 @@ if (!gotSingleLock) {
 
   app.on('before-quit', () => {
     isQuitting = true
+    stopVaultWatchers()
     globalShortcut.unregisterAll()
   })
 

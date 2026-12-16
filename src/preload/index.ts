@@ -37,6 +37,7 @@ const api: DaymarkAPI = {
     ipcRenderer.invoke('daymark:ask-archive-ai', days, rangeLabel, question),
   parseNaturalLogAI: (text: string, date: string) =>
     ipcRenderer.invoke('daymark:parse-natural-log-ai', text, date),
+  generateHeadlineAI: (day: DayRecord) => ipcRenderer.invoke('daymark:generate-headline-ai', day),
   testAIConnection: (config) => ipcRenderer.invoke('daymark:test-ai-connection', config),
 
   windowMinimize: () => ipcRenderer.invoke('daymark:window-minimize'),
