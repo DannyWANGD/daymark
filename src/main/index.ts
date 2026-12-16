@@ -21,6 +21,7 @@ import {
   parseNaturalLogWithAI,
   planMyDayWithAI,
   synthesizeAIReflection,
+  synthesizeDailyReviewWithAI,
   synthesizeMonthlyReviewWithAI,
   synthesizeWeeklyReviewWithAI,
   testAIConnection
@@ -147,6 +148,8 @@ function getDefaultVaultPath(): string {
   return join(app.getPath('documents'), 'DaymarkVault')
 }
 
+let refreshTrayMenuFn: (() => void) | null = null
+
 function broadcastVaultChanged(date?: string): void {
   const payload = { date }
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -155,6 +158,7 @@ function broadcastVaultChanged(date?: string): void {
   if (quickTraceWindow && !quickTraceWindow.isDestroyed()) {
     quickTraceWindow.webContents.send('daymark:vault-changed', payload)
   }
+  refreshTrayMenuFn?.()
 }
 
 function loadRendererRoute(win: BrowserWindow, hash = ''): void {
@@ -212,8 +216,8 @@ function createMainWindow(): BrowserWindow {
 
 function createQuickTraceWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: 580,
-    height: 230,
+    width: 600,
+    height: 272,
     frame: false,
     transparent: true,
     resizable: false,
@@ -295,32 +299,74 @@ function setupTray(): void {
   })
 
   const refreshTrayMenu = (): void => {
-    const menu = Menu.buildFromTemplate([
-      { label: 'Open Daymark', click: () => showMainWindow() },
-      {
-        label: `Quick Trace (${cachedSettings.globalHotkey || 'Alt+Shift+Space'})`,
-        click: () => toggleQuickTraceWindow()
-      },
-      { type: 'separator' },
-      {
-        label: 'Open Vault Folder',
-        enabled: Boolean(vaultService),
-        click: () => {
-          if (vaultService) void shell.openPath(vaultService.getVaultPath())
-        }
-      },
-      { type: 'separator' },
-      {
-        label: 'Quit Daymark',
-        click: () => {
-          isQuitting = true
-          app.quit()
+    void (async () => {
+      let ongoingLabel: string | null = null
+      if (vaultService) {
+        try {
+          const today = await vaultService.loadDay(toDateKey())
+          const active = today.traces.find((t) => t.isOngoing)
+          if (active) {
+            const elapsed = Math.max(1, getNowMinutes() - active.startMin)
+            const h = Math.floor(elapsed / 60)
+            const m = elapsed % 60
+            const dur = h > 0 ? `${h}h ${m}m` : `${m}m`
+            ongoingLabel = `Active: ${active.title} (${dur})`
+          }
+        } catch {
+          // ignore
         }
       }
-    ])
-    tray?.setContextMenu(menu)
+
+      tray?.setToolTip(
+        ongoingLabel ? `Daymark — ${ongoingLabel}` : 'Daymark — Quiet markers of a life in motion'
+      )
+
+      const template: Electron.MenuItemConstructorOptions[] = [
+        ...(ongoingLabel
+          ? [
+              { label: ongoingLabel, enabled: false },
+              {
+                label: 'Finish Active Trace',
+                click: async () => {
+                  if (!vaultService) return
+                  const todayKey = toDateKey()
+                  const day = await vaultService.loadDay(todayKey)
+                  const nextTraces = closeOngoingTraces(day.traces, getNowMinutes())
+                  markInternalWrite()
+                  await vaultService.saveDay({ ...day, traces: nextTraces })
+                  broadcastVaultChanged(todayKey)
+                }
+              },
+              { type: 'separator' as const }
+            ]
+          : []),
+        { label: 'Open Daymark', click: () => showMainWindow() },
+        {
+          label: `Quick Trace (${cachedSettings.globalHotkey || 'Alt+Shift+Space'})`,
+          click: () => toggleQuickTraceWindow()
+        },
+        { type: 'separator' },
+        {
+          label: 'Open Vault Folder',
+          enabled: Boolean(vaultService),
+          click: () => {
+            if (vaultService) void shell.openPath(vaultService.getVaultPath())
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Quit Daymark',
+          click: () => {
+            isQuitting = true
+            app.quit()
+          }
+        }
+      ]
+      tray?.setContextMenu(Menu.buildFromTemplate(template))
+    })()
   }
 
+  refreshTrayMenuFn = refreshTrayMenu
   refreshTrayMenu()
 }
 
@@ -439,30 +485,37 @@ function registerIpcHandlers(): void {
     return vaultService.listDates()
   })
 
-  ipcMain.handle('daymark:submit-quick-trace', async (_e, input: string, fallbackCategoryId?: string) => {
-    if (!vaultService) throw new Error('Vault not initialized')
-    const todayKey = toDateKey()
-    const [day, categories] = await Promise.all([
-      vaultService.loadDay(todayKey),
-      vaultService.loadCategories()
-    ])
-    const nowMin = getNowMinutes()
-    const parsed = parseStreamInput(input, categories, nowMin, fallbackCategoryId)
-    const nextTraces = applyStreamSwitch(day.traces, parsed, {
-      isToday: true,
-      source: 'quick-trace'
-    })
-    markInternalWrite()
-    const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
-    broadcastVaultChanged(todayKey)
-    return saved
-  })
+  ipcMain.handle(
+    'daymark:submit-quick-trace',
+    async (_e, input: string, fallbackCategoryId?: string, subCategoryId?: string | null) => {
+      if (!vaultService) throw new Error('Vault not initialized')
+      const todayKey = toDateKey()
+      const [day, categories] = await Promise.all([
+        vaultService.loadDay(todayKey),
+        vaultService.loadCategories()
+      ])
+      const nowMin = getNowMinutes()
+      const parsed = parseStreamInput(input, categories, nowMin, fallbackCategoryId)
+      if (!parsed.subCategoryId && subCategoryId) {
+        parsed.subCategoryId = subCategoryId
+      }
+      const nextTraces = applyStreamSwitch(day.traces, parsed, {
+        isToday: true,
+        source: 'quick-trace'
+      })
+      markInternalWrite()
+      const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
+      broadcastVaultChanged(todayKey)
+      return saved
+    }
+  )
 
-  ipcMain.handle('daymark:stop-ongoing-trace', async () => {
+  ipcMain.handle('daymark:stop-ongoing-trace', async (_e, offsetMinutes = 0) => {
     if (!vaultService) throw new Error('Vault not initialized')
     const todayKey = toDateKey()
     const day = await vaultService.loadDay(todayKey)
-    const nextTraces = closeOngoingTraces(day.traces, getNowMinutes())
+    const endAt = Math.max(5, getNowMinutes() - Math.max(0, Number(offsetMinutes) || 0))
+    const nextTraces = closeOngoingTraces(day.traces, endAt)
     markInternalWrite()
     const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
     broadcastVaultChanged(todayKey)
@@ -639,6 +692,22 @@ function registerIpcHandlers(): void {
     }
   )
 
+  ipcMain.handle('daymark:generate-daily-review-ai', async (_e, day: DayRecord) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const [settings, categories] = await Promise.all([
+      vaultService.loadSettings(),
+      vaultService.loadCategories()
+    ])
+    const review = await synthesizeDailyReviewWithAI(settings.ai, day, categories, electronFetch)
+    await vaultService.saveDailyReview(review)
+    return review
+  })
+
+  ipcMain.handle('daymark:load-saved-daily-review', async (_e, date: string) => {
+    if (!vaultService) return null
+    return vaultService.loadDailyReview(date)
+  })
+
   ipcMain.handle('daymark:load-saved-weekly-review', async (_e, periodKey: string) => {
     if (!vaultService) return null
     return vaultService.loadWeeklyReview(periodKey)
@@ -647,6 +716,16 @@ function registerIpcHandlers(): void {
   ipcMain.handle('daymark:load-saved-monthly-review', async (_e, periodKey: string) => {
     if (!vaultService) return null
     return vaultService.loadMonthlyReview(periodKey)
+  })
+
+  ipcMain.handle('daymark:list-saved-weekly-reviews', async () => {
+    if (!vaultService) return []
+    return vaultService.listSavedWeeklyReviews()
+  })
+
+  ipcMain.handle('daymark:list-saved-monthly-reviews', async () => {
+    if (!vaultService) return []
+    return vaultService.listSavedMonthlyReviews()
   })
 
   ipcMain.handle('daymark:list-journal-days', async () => {

@@ -7,6 +7,7 @@ import type {
   AITestResult,
   Category,
   CuratedSpark,
+  DailyReviewResult,
   DayRecord,
   HorizonGoal,
   MonthlyReviewResult,
@@ -378,6 +379,74 @@ function sanitizeSparks(raw: unknown): CuratedSpark[] {
     })
   }
   return out
+}
+
+export async function synthesizeDailyReviewWithAI(
+  config: AIReviewConfig,
+  day: DayRecord,
+  categories: Category[],
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<DailyReviewResult> {
+  const context = buildArchiveContext([day], categories, day.date)
+  const sys = `You are Daymark's Evening Companion — warm, literary, attentive, and zero-guilt.
+NEVER write a dry mechanical summary like "You slept 7h and worked 3h."
+Instead, notice the human texture of this single day: what quiet effort was made, what moments brought calm or flow, and offer one small evocative cultural spark (a crisp quote, miniature true story, or fresh lens) that fits tonight.
+
+Return ONLY valid JSON:
+{
+  "headlineSuggestion": "5-10 word quiet editorial headline for this day",
+  "reflection": "1-2 intimate, insightful Markdown paragraphs reflecting on the lived feel of today.",
+  "microWins": [
+    "Specific small honest win from today's logs",
+    "Second quiet win or moment of self-care"
+  ],
+  "spark": {
+    "kind": "story | quote | idea | essay | book",
+    "title": "Short compelling title",
+    "authorOrSource": "Author or source",
+    "body": "2-3 evocative sentences connecting this spark to today."
+  },
+  "closingNote": "One warm sentence to gently close the day and rest well tonight."
+}`
+
+  const raw = await callProviderChat(config, sys, context, true, fetchImpl)
+  const match = raw.match(/\{[\s\S]*\}/)
+  const nowIso = new Date().toISOString()
+
+  if (match) {
+    try {
+      const p = JSON.parse(match[0]) as Partial<DailyReviewResult> & { spark?: unknown }
+      const sparks = p.spark ? sanitizeSparks([p.spark]) : []
+      return {
+        kind: 'daily',
+        date: day.date,
+        generatedAt: nowIso,
+        headlineSuggestion: typeof p.headlineSuggestion === 'string' ? p.headlineSuggestion.trim() : '',
+        reflection: typeof p.reflection === 'string' ? p.reflection.trim() : raw.trim(),
+        microWins: Array.isArray(p.microWins)
+          ? p.microWins.filter((x): x is string => typeof x === 'string').slice(0, 4)
+          : [],
+        spark: sparks[0] || null,
+        closingNote:
+          typeof p.closingNote === 'string'
+            ? p.closingNote.trim()
+            : 'Set the day down gently; tomorrow is a clean page.'
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  return {
+    kind: 'daily',
+    date: day.date,
+    generatedAt: nowIso,
+    headlineSuggestion: '',
+    reflection: raw.trim(),
+    microWins: [],
+    spark: null,
+    closingNote: 'Set the day down gently; tomorrow is a clean page.'
+  }
 }
 
 export async function synthesizeWeeklyReviewWithAI(

@@ -11,6 +11,7 @@ import type {
   CalendarOverlayEvent,
   Category,
   DailyAnchor,
+  DailyReviewResult,
   DayRecord,
   ExportRequest,
   ExportResult,
@@ -458,6 +459,23 @@ export class VaultService {
     return key.replace(/[^a-zA-Z0-9_-]/g, '')
   }
 
+  async saveDailyReview(review: DailyReviewResult): Promise<DailyReviewResult> {
+    await this.ensureVaultStructure()
+    const file = join(this.reviewsDir, `daily-${this.safeReviewKey(review.date)}.json`)
+    await this.writeJsonAtomic(file, review)
+    return review
+  }
+
+  async loadDailyReview(date: string): Promise<DailyReviewResult | null> {
+    const file = join(this.reviewsDir, `daily-${this.safeReviewKey(date)}.json`)
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      return JSON.parse(raw) as DailyReviewResult
+    } catch {
+      return null
+    }
+  }
+
   async saveWeeklyReview(review: WeeklyReviewResult): Promise<WeeklyReviewResult> {
     await this.ensureVaultStructure()
     const file = join(this.reviewsDir, `weekly-${this.safeReviewKey(review.periodKey)}.json`)
@@ -475,6 +493,25 @@ export class VaultService {
     }
   }
 
+  async listSavedWeeklyReviews(): Promise<WeeklyReviewResult[]> {
+    try {
+      const files = await fs.readdir(this.reviewsDir)
+      const weeklyFiles = files.filter((f) => f.startsWith('weekly-') && f.endsWith('.json')).sort().reverse()
+      const out: WeeklyReviewResult[] = []
+      for (const f of weeklyFiles) {
+        try {
+          const raw = await fs.readFile(join(this.reviewsDir, f), 'utf8')
+          out.push(JSON.parse(raw) as WeeklyReviewResult)
+        } catch {
+          // ignore malformed
+        }
+      }
+      return out
+    } catch {
+      return []
+    }
+  }
+
   async saveMonthlyReview(review: MonthlyReviewResult): Promise<MonthlyReviewResult> {
     await this.ensureVaultStructure()
     const file = join(this.reviewsDir, `monthly-${this.safeReviewKey(review.periodKey)}.json`)
@@ -489,6 +526,25 @@ export class VaultService {
       return JSON.parse(raw) as MonthlyReviewResult
     } catch {
       return null
+    }
+  }
+
+  async listSavedMonthlyReviews(): Promise<MonthlyReviewResult[]> {
+    try {
+      const files = await fs.readdir(this.reviewsDir)
+      const monthlyFiles = files.filter((f) => f.startsWith('monthly-') && f.endsWith('.json')).sort().reverse()
+      const out: MonthlyReviewResult[] = []
+      for (const f of monthlyFiles) {
+        try {
+          const raw = await fs.readFile(join(this.reviewsDir, f), 'utf8')
+          out.push(JSON.parse(raw) as MonthlyReviewResult)
+        } catch {
+          // ignore malformed
+        }
+      }
+      return out
+    } catch {
+      return []
     }
   }
 

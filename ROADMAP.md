@@ -123,3 +123,14 @@
 - [x] Enrich AI reflection prompts to avoid dry timesheet recaps and include **Curated Sparks** (true stories, essays, books, passages, and verified clickable links)
 - [x] Redesign **Journal Archive** into a two-pane book-page browser with chronological volume index, miniature 24-hour day color ribbon, guided reflection templates, and clickable Markdown links
 - [x] Pass full test suite, live smoke test, package **Daymark v1.2.0**, and push to GitHub
+
+---
+
+## v1.3 — 3-Tier Chronicle, Work-Alongside Capture & Separated Reflection Archives
+
+### Phase 11 — Month 30×24 Matrix, Year Atlas, Daytime Flow & Review Separation
+- [x] Redesign `Chronicle` into 3 clear time-scale visualizations: **Week (`7×24h`)**, **Month (`30×24h` wide readable daily ribbons — new default)**, and **Year Atlas (12 monthly mini-calendar heatmaps + click month to drill into `30×24h` + 12-month stacked comparison)**
+- [x] Optimize daytime **"start working → log right away"** flow: 1-click **Begin Working** Horizon launchers in `Stream` & `Quick Trace` (auto-tagging exact Category + Sub-Category), inline mid-work **Quick Note** append, **`-15m` forgot-to-stop recovery**, inline sub-category pills, and live active task status + 1-click Finish in Windows System Tray
+- [x] Cleanly separate **Daily Review** (Personal Daily Journal + dedicated Evening AI Daily Review stored in `reviews/daily-YYYY-MM-DD.json`), **Weekly Review** (with own Saved Weeks archive shelf in `reviews/weekly-*.json`), and **Monthly Review** (with own Saved Chapters archive shelf in `reviews/monthly-*.json`) — never dumping weekly/monthly recaps into Daily Journal
+- [x] Fix `+ Prompt Template` click bug caused by premature `revision` reload race overwriting the journal draft & bouncing out of Edit mode; add outside-click close, auto-focus, and live `Saved` indicator
+- [x] Pass full Vitest suite (7 files / 20 tests), live Electron smoke test, package **Daymark v1.3.0**, and push to GitHub

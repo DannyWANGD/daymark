@@ -1,6 +1,6 @@
 {
   "name": "daymark",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Daymark — Local-first hourly life archive. Quiet markers of a life in motion.",
   "main": "./out/main/index.js",
   "author": "Daymark",

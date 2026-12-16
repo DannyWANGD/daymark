@@ -87,9 +87,13 @@ interface DaymarkState {
   ) => Promise<void>
   duplicateTrace: (traceId: string, newStartMin: number, targetDate?: string) => Promise<void>
   deleteTrace: (traceId: string, targetDate?: string) => Promise<void>
-  submitStreamLine: (rawInput: string, fallbackCategoryId?: string) => Promise<void>
+  submitStreamLine: (
+    rawInput: string,
+    fallbackCategoryId?: string,
+    subCategoryId?: string | null
+  ) => Promise<void>
   importParsedTraces: (drafts: AIParsedTraceDraft[], targetDate?: string) => Promise<void>
-  stopOngoingTrace: () => Promise<void>
+  stopOngoingTrace: (offsetMinutes?: number) => Promise<void>
 
   // Plan blocks (optional Plan vs. Actual track)
   addPlanBlock: (
@@ -320,17 +324,18 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       day: s.day?.date === nextDay.date ? nextDay : s.day,
       companionDay: s.companionDay?.date === nextDay.date ? nextDay : s.companionDay,
       undoStack: nextUndo,
-      redoStack: recordUndo ? [] : s.redoStack,
-      revision: s.revision + 1
+      redoStack: recordUndo ? [] : s.redoStack
     }))
 
     const saved = await window.daymark.saveDay(nextDay)
     const dates = get().availableDates
     const nextDates = dates.includes(saved.date) ? dates : [...dates, saved.date].sort()
+    // Increment revision ONLY AFTER disk write has atomically completed!
     set((s) => ({
       day: s.day?.date === saved.date ? saved : s.day,
       companionDay: s.companionDay?.date === saved.date ? saved : s.companionDay,
-      availableDates: nextDates
+      availableDates: nextDates,
+      revision: s.revision + 1
     }))
   },
 
@@ -461,11 +466,14 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     }
   },
 
-  submitStreamLine: async (rawInput, fallbackCategoryId) => {
+  submitStreamLine: async (rawInput, fallbackCategoryId, subCategoryId) => {
     const { day, categories, selectedDate } = get()
     if (!day || !rawInput.trim()) return
     const isToday = selectedDate === toDateKey()
     const parsed = parseStreamInput(rawInput, categories, getNowMinutes(), fallbackCategoryId)
+    if (!parsed.subCategoryId && subCategoryId) {
+      parsed.subCategoryId = subCategoryId
+    }
     const traces = applyStreamSwitch(day.traces, parsed, {
       isToday,
       source: 'stream'
@@ -499,12 +507,17 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     get().showToast(`Added ${added.length} trace${added.length > 1 ? 's' : ''} from AI backfill`)
   },
 
-  stopOngoingTrace: async () => {
+  stopOngoingTrace: async (offsetMinutes = 0) => {
     const day = get().day
     if (!day) return
-    const traces = closeOngoingTraces(day.traces, getNowMinutes())
+    const endAt = Math.max(5, getNowMinutes() - Math.max(0, offsetMinutes))
+    const traces = closeOngoingTraces(day.traces, endAt)
     await get().commitDayChange({ ...day, traces }, true)
-    get().showToast('Completed active trace')
+    get().showToast(
+      offsetMinutes > 0
+        ? `Completed trace (${offsetMinutes}m ago)`
+        : 'Completed active trace'
+    )
   },
 
   // ─── Optional Plan vs. Actual Split Track ────────────────────────────────

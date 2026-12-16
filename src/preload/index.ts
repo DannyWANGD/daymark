@@ -23,9 +23,10 @@ const api: DaymarkAPI = {
   saveDay: (day: DayRecord) => ipcRenderer.invoke('daymark:save-day', day),
   listDates: () => ipcRenderer.invoke('daymark:list-dates'),
 
-  submitQuickTrace: (input: string, fallbackCategoryId?: string) =>
-    ipcRenderer.invoke('daymark:submit-quick-trace', input, fallbackCategoryId),
-  stopOngoingTrace: () => ipcRenderer.invoke('daymark:stop-ongoing-trace'),
+  submitQuickTrace: (input: string, fallbackCategoryId?: string, subCategoryId?: string | null) =>
+    ipcRenderer.invoke('daymark:submit-quick-trace', input, fallbackCategoryId, subCategoryId),
+  stopOngoingTrace: (offsetMinutes?: number) =>
+    ipcRenderer.invoke('daymark:stop-ongoing-trace', offsetMinutes),
 
   saveCategories: (categories: Category[]) => ipcRenderer.invoke('daymark:save-categories', categories),
   saveSettings: (settings: AppSettings) => ipcRenderer.invoke('daymark:save-settings', settings),
@@ -48,6 +49,10 @@ const api: DaymarkAPI = {
 
   generateAIReflection: (days: DayRecord[], rangeLabel: string) =>
     ipcRenderer.invoke('daymark:generate-ai-reflection', days, rangeLabel),
+  generateDailyReviewAI: (day: DayRecord) =>
+    ipcRenderer.invoke('daymark:generate-daily-review-ai', day),
+  loadSavedDailyReview: (date: string) =>
+    ipcRenderer.invoke('daymark:load-saved-daily-review', date),
   generateWeeklyReviewAI: (days: DayRecord[], periodKey: string, periodLabel: string) =>
     ipcRenderer.invoke('daymark:generate-weekly-review-ai', days, periodKey, periodLabel),
   generateMonthlyReviewAI: (days: DayRecord[], periodKey: string, periodLabel: string) =>
@@ -56,6 +61,8 @@ const api: DaymarkAPI = {
     ipcRenderer.invoke('daymark:load-saved-weekly-review', periodKey),
   loadSavedMonthlyReview: (periodKey: string) =>
     ipcRenderer.invoke('daymark:load-saved-monthly-review', periodKey),
+  listSavedWeeklyReviews: () => ipcRenderer.invoke('daymark:list-saved-weekly-reviews'),
+  listSavedMonthlyReviews: () => ipcRenderer.invoke('daymark:list-saved-monthly-reviews'),
   listJournalDays: () => ipcRenderer.invoke('daymark:list-journal-days'),
   generateMonthlyLetterAI: (days: DayRecord[], monthLabel: string) =>
     ipcRenderer.invoke('daymark:generate-monthly-letter-ai', days, monthLabel),

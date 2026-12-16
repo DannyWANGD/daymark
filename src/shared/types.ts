@@ -177,6 +177,17 @@ export interface CuratedSpark {
   url?: string
 }
 
+export interface DailyReviewResult {
+  kind: 'daily'
+  date: string // YYYY-MM-DD
+  generatedAt: string
+  headlineSuggestion: string
+  reflection: string
+  microWins: string[]
+  spark?: CuratedSpark | null
+  closingNote: string
+}
+
 export interface WeeklyReviewResult {
   kind: 'weekly'
   periodKey: string // e.g. 2026-12-14_2026-12-20
@@ -241,8 +252,12 @@ export interface DaymarkAPI {
   listDates: () => Promise<string[]>
 
   // Quick Trace Stream submission
-  submitQuickTrace: (input: string, fallbackCategoryId?: string) => Promise<DayRecord>
-  stopOngoingTrace: () => Promise<DayRecord>
+  submitQuickTrace: (
+    input: string,
+    fallbackCategoryId?: string,
+    subCategoryId?: string | null
+  ) => Promise<DayRecord>
+  stopOngoingTrace: (offsetMinutes?: number) => Promise<DayRecord>
 
   // Config, Anchors, Horizons & ICS
   saveCategories: (categories: Category[]) => Promise<Category[]>
@@ -270,6 +285,8 @@ export interface DaymarkAPI {
 
   // Opt-in AI Review & DeepSeek tools
   generateAIReflection: (days: DayRecord[], rangeLabel: string) => Promise<AIReviewResult>
+  generateDailyReviewAI: (day: DayRecord) => Promise<DailyReviewResult>
+  loadSavedDailyReview: (date: string) => Promise<DailyReviewResult | null>
   generateWeeklyReviewAI: (
     days: DayRecord[],
     periodKey: string,
@@ -282,6 +299,8 @@ export interface DaymarkAPI {
   ) => Promise<MonthlyReviewResult>
   loadSavedWeeklyReview: (periodKey: string) => Promise<WeeklyReviewResult | null>
   loadSavedMonthlyReview: (periodKey: string) => Promise<MonthlyReviewResult | null>
+  listSavedWeeklyReviews: () => Promise<WeeklyReviewResult[]>
+  listSavedMonthlyReviews: () => Promise<MonthlyReviewResult[]>
   listJournalDays: () => Promise<DayRecord[]>
   generateMonthlyLetterAI: (days: DayRecord[], monthLabel: string) => Promise<string>
   planMyDayAI: (
