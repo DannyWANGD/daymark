@@ -2,7 +2,7 @@ export type EnergyLevel = 'high' | 'neutral' | 'low' | 'restorative'
 
 export type ThemeMode = 'alabaster' | 'obsidian'
 
-export type FontPreset = 'swiss' | 'atelier' | 'gallery'
+export type FontPreset = 'editorial' | 'atelier' | 'swiss'
 
 export type TimelineDensity = 'compact' | 'balanced' | 'expanded'
 

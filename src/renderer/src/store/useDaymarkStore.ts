@@ -66,13 +66,15 @@ interface DaymarkState {
   saveCategories: (categories: Category[]) => Promise<void>
   saveSettings: (settings: AppSettings) => Promise<void>
   toggleTheme: () => Promise<void>
+  cycleFontPreset: () => Promise<void>
   showToast: (message: string) => void
   applyBootstrap: (b: AppBootstrap) => void
 }
 
 function applyAppearanceToDocument(settings: Pick<AppSettings, 'theme' | 'fontPreset'>): void {
   document.documentElement.setAttribute('data-theme', settings.theme)
-  document.documentElement.setAttribute('data-font', settings.fontPreset || 'swiss')
+  const preset = settings.fontPreset || 'editorial'
+  document.documentElement.setAttribute('data-font', preset)
 }
 
 export const useDaymarkStore = create<DaymarkState>((set, get) => ({
@@ -414,6 +416,25 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     if (get().vaultPath) {
       await window.daymark.saveSettings(nextSettings)
     }
+  },
+
+  cycleFontPreset: async () => {
+    const order: AppSettings['fontPreset'][] = ['editorial', 'atelier', 'swiss']
+    const labels: Record<AppSettings['fontPreset'], string> = {
+      editorial: 'Editorial Journal (Newsreader + Manrope)',
+      atelier: 'Geometric Studio (Plus Jakarta + Manrope)',
+      swiss: 'Precision Swiss (Geist + Geist Mono)'
+    }
+    const current = get().settings
+    const idx = order.indexOf(current.fontPreset || 'editorial')
+    const nextPreset = order[(idx + 1) % order.length]
+    const nextSettings: AppSettings = { ...current, fontPreset: nextPreset }
+    applyAppearanceToDocument(nextSettings)
+    set({ settings: nextSettings })
+    if (get().vaultPath) {
+      await window.daymark.saveSettings(nextSettings)
+    }
+    get().showToast(`Typography: ${labels[nextPreset]}`)
   },
 
   showToast: (message) => {

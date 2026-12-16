@@ -104,7 +104,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'alabaster',
-  fontPreset: 'swiss',
+  fontPreset: 'editorial',
   globalHotkey: 'Alt+Shift+Space',
   snapMinutes: 15,
   timelineDensity: 'balanced',

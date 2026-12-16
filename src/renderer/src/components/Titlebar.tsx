@@ -1,11 +1,11 @@
-import { Minus, Moon, Square, Sun, X, Zap } from 'lucide-react'
+import { Minus, Moon, Square, Sun, Type, X, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { formatDuration, getNowMinutes, toDateKey } from '@shared/time'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { DaymarkEmblem } from './CategoryIcon'
 
 export function Titlebar() {
-  const { vaultPath, settings, toggleTheme, day, selectedDate, stopOngoingTrace } = useDaymarkStore()
+  const { vaultPath, settings, toggleTheme, cycleFontPreset, day, selectedDate, stopOngoingTrace } = useDaymarkStore()
   const [nowMin, setNowMin] = useState(() => getNowMinutes())
 
   useEffect(() => {
@@ -77,6 +77,15 @@ export function Titlebar() {
             </span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={() => void cycleFontPreset()}
+          className="w-7 h-7 rounded-md flex items-center justify-center transition-colors text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+          title="Cycle typography style (Editorial Journal / Geometric Studio / Precision Swiss)"
+        >
+          <Type size={13.5} strokeWidth={1.7} />
+        </button>
 
         <button
           type="button"

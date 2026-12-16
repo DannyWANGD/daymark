@@ -469,7 +469,8 @@ function registerIpcHandlers(): void {
   })
 }
 
-const gotSingleLock = app.requestSingleInstanceLock()
+const isSmokeTest = process.argv.includes('--smoke-test')
+const gotSingleLock = isSmokeTest ? true : app.requestSingleInstanceLock()
 if (!gotSingleLock) {
   app.quit()
 } else {
@@ -515,8 +516,11 @@ if (!gotSingleLock) {
           const rootTextLen = await mainWindow?.webContents.executeJavaScript(
             '(document.getElementById("root")?.innerText || "").trim().length'
           )
+          const loadedFonts = await mainWindow?.webContents.executeJavaScript(
+            'document.fonts.ready.then(() => [...new Set([...document.fonts].filter(f => f.status === "loaded").map(f => f.family))].join(","))'
+          )
           console.log(
-            `SMOKE_TEST_RESULT title=${title} hasApi=${hasApi} rootTextLen=${rootTextLen} rendererErrors=${rendererErrors}`
+            `SMOKE_TEST_RESULT title=${title} hasApi=${hasApi} rootTextLen=${rootTextLen} rendererErrors=${rendererErrors} loadedFonts=[${loadedFonts}]`
           )
           isQuitting = true
           app.exit(rendererErrors === 0 && hasApi === 'function' && rootTextLen > 10 ? 0 : 1)

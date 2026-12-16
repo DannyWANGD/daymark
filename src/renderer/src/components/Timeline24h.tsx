@@ -304,7 +304,7 @@ export function Timeline24h() {
           {/* Living Meridian Current-Time Hairline */}
           {isToday && (
             <div
-              className="absolute left-0 right-0 z-20 pointer-events-none flex items-center"
+              className="absolute left-0 right-0 z-[12] pointer-events-none flex items-center"
               style={{ top: minToPx(nowMin) }}
             >
               <div
@@ -313,7 +313,7 @@ export function Timeline24h() {
               />
               <div
                 className="flex-1 h-[1.5px]"
-                style={{ backgroundColor: 'var(--accent-meridian)', opacity: 0.88 }}
+                style={{ backgroundColor: 'var(--accent-meridian)', opacity: 0.72 }}
               />
             </div>
           )}

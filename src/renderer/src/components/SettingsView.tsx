@@ -20,25 +20,29 @@ const FONT_PRESETS: {
   id: FontPreset
   title: string
   spec: string
+  sampleText: string
   sampleFont: string
 }[] = [
   {
-    id: 'swiss',
-    title: 'Swiss Minimal',
-    spec: 'Geist + IBM Plex Mono',
-    sampleFont: '"Geist Variable", sans-serif'
+    id: 'editorial',
+    title: 'Editorial Journal',
+    spec: 'Newsreader + Manrope + IBM Plex Mono',
+    sampleText: 'December 16, 2026',
+    sampleFont: '"Newsreader", Georgia, serif'
   },
   {
     id: 'atelier',
-    title: 'Atelier Soft',
-    spec: 'Plus Jakarta + DM Sans',
+    title: 'Geometric Studio',
+    spec: 'Plus Jakarta + Manrope + Geist Mono',
+    sampleText: 'December 16, 2026',
     sampleFont: '"Plus Jakarta Sans", sans-serif'
   },
   {
-    id: 'gallery',
-    title: 'Gallery Serif',
-    spec: 'Cormorant + DM Sans',
-    sampleFont: '"Cormorant Garamond", serif'
+    id: 'swiss',
+    title: 'Precision Swiss',
+    spec: 'Geist + Geist Mono (Linear feel)',
+    sampleText: 'December 16, 2026',
+    sampleFont: '"Geist Variable", sans-serif'
   }
 ]
 
@@ -254,25 +258,28 @@ export function SettingsView() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {FONT_PRESETS.map((fp) => {
-                  const active = (draft.fontPreset || 'swiss') === fp.id
+                  const active = (draft.fontPreset || 'editorial') === fp.id
                   return (
                     <button
                       key={fp.id}
                       type="button"
                       onClick={() => void commit({ ...draft, fontPreset: fp.id }, `Typography: ${fp.title}`)}
-                      className="p-3 rounded-xl border text-left transition-all cursor-pointer"
+                      className="p-3.5 rounded-xl border text-left transition-all cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                         borderColor: active ? 'var(--ink-primary)' : 'var(--border-hairline)'
                       }}
                     >
                       <div
-                        className="text-[17px] leading-snug text-[var(--ink-primary)]"
+                        className="text-[19px] leading-snug text-[var(--ink-primary)] tracking-tight"
                         style={{ fontFamily: fp.sampleFont }}
                       >
+                        {fp.sampleText}
+                      </div>
+                      <div className="text-[11.5px] font-medium text-[var(--ink-secondary)] mt-1">
                         {fp.title}
                       </div>
-                      <div className="font-mono-horology text-[10.5px] text-[var(--ink-tertiary)] mt-1">
+                      <div className="font-mono-horology text-[10px] text-[var(--ink-tertiary)] mt-0.5">
                         {fp.spec}
                       </div>
                     </button>

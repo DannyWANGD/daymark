@@ -80,3 +80,4 @@
 - [x] Add dedicated **DeepSeek API** provider (`deepseek-chat` V3 & `deepseek-reasoner` R1) with live **Test Connection**
 - [x] Unlock **Ask Archive** Q&A inside `Review` and **AI Backfill** natural-language timeline parsing inside `Today → Stream`
 - [x] Clarify `Pillars` as `Categories & Export` with clearer workflow guidance
+- [x] Upgrade typography with **Newsreader** (true italic, zero faux-oblique), **Manrope**, **Plus Jakarta Sans**, **Geist / Geist Mono**, crisp CJK fallback (`PingFang SC / Microsoft YaHei UI`), sculptural split Date Header, and 1-click titlebar font switcher

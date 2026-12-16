@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import {
   addDays,
   formatDuration,
-  formatEditorialDate,
   getEffectiveEndMin,
   getNowMinutes,
+  parseDateKey,
   toDateKey
 } from '@shared/time'
 import type { TimelineDensity } from '@shared/types'
@@ -33,6 +33,13 @@ export function TodayView() {
   const [headlineDraft, setHeadlineDraft] = useState('')
   const todayKey = toDateKey()
   const isToday = selectedDate === todayKey
+  const dateObj = parseDateKey(selectedDate)
+  const dayAndMonth = dateObj.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric'
+  })
+  const yearLabel = String(dateObj.getFullYear())
 
   useEffect(() => {
     setHeadlineDraft(day?.headline || '')
@@ -72,8 +79,9 @@ export function TodayView() {
               <ChevronLeft size={14} />
             </button>
 
-            <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)] px-1">
-              {formatEditorialDate(selectedDate)}
+            <h1 className="font-serif-editorial text-[29px] leading-none text-[var(--ink-primary)] px-1 flex items-baseline gap-2.5">
+              <span>{dayAndMonth}</span>
+              <span className="text-[20px] text-[var(--ink-tertiary)] font-normal">{yearLabel}</span>
             </h1>
 
             <button
@@ -111,7 +119,7 @@ export function TodayView() {
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
             }}
             placeholder="Name this day in a single quiet line..."
-            className="mt-2 w-full max-w-[640px] bg-transparent font-serif-editorial italic text-[16px] text-[var(--ink-secondary)] focus:text-[var(--ink-primary)] outline-none selectable"
+            className="mt-2 w-full max-w-[640px] bg-transparent font-italic-editorial text-[17.5px] text-[var(--ink-secondary)] focus:text-[var(--ink-primary)] outline-none selectable"
           />
         </div>
 

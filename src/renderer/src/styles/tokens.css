@@ -44,34 +44,38 @@
   --color-scheme-mode: dark;
 }
 
-/* ─── Typography Presets ──────────────────────────────────────────────────── */
+/* ─── Typography Presets (All with clean CJK fallback & zero faux-italic) ─── */
 
+/* 1. Editorial Journal (Default): Sculpted Newsreader serif + Manrope humanist sans + IBM Plex Mono */
 :root,
-[data-font="swiss"] {
-  --font-display: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", Consolas, monospace;
-  --display-tracking: -0.028em;
-  --display-weight: 400;
-  --display-scale: 0.88;
-}
-
-[data-font="atelier"] {
-  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", Consolas, monospace;
-  --display-tracking: -0.024em;
-  --display-weight: 500;
-  --display-scale: 0.88;
-}
-
+[data-font="editorial"],
 [data-font="gallery"] {
-  --font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
-  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", Georgia, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", serif;
+  --font-italic: "Newsreader", Georgia, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", serif;
+  --font-sans: "Manrope", -apple-system, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
   --font-mono: "IBM Plex Mono", Consolas, monospace;
-  --display-tracking: -0.012em;
+  --display-tracking: -0.02em;
+  --display-weight: 400;
+}
+
+/* 2. Geometric Studio: Plus Jakarta Sans display + Manrope UI + Geist Mono */
+[data-font="atelier"] {
+  --font-display: "Plus Jakarta Sans", -apple-system, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+  --font-italic: "Newsreader", Georgia, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", serif;
+  --font-sans: "Manrope", -apple-system, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+  --font-mono: "Geist Mono Variable", "IBM Plex Mono", Consolas, monospace;
+  --display-tracking: -0.03em;
   --display-weight: 500;
-  --display-scale: 1.04;
+}
+
+/* 3. Precision Swiss: Linear / Notion Calendar feel — Geist + Geist Mono */
+[data-font="swiss"] {
+  --font-display: "Geist Variable", -apple-system, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+  --font-italic: "Newsreader", Georgia, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", serif;
+  --font-sans: "Geist Variable", -apple-system, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+  --font-mono: "Geist Mono Variable", "IBM Plex Mono", Consolas, monospace;
+  --display-tracking: -0.028em;
+  --display-weight: 500;
 }
 
 * {
@@ -89,7 +93,8 @@ body,
   color: var(--ink-primary);
   color-scheme: var(--color-scheme-mode);
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
@@ -102,10 +107,19 @@ body,
   font-weight: var(--display-weight);
 }
 
+/* Always uses genuine sculpted italic font (never ugly Chromium faux-oblique sans) */
+.font-serif-editorial.italic,
+.font-italic-editorial {
+  font-family: var(--font-italic);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
 .font-mono-horology {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 
 .tabular-nums {

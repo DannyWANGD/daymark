@@ -256,15 +256,15 @@ export function StreamPane() {
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <p className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
-            Shorthand: <span className="opacity-85">#category</span> · <span className="opacity-85">@14:15</span> ·{' '}
+          <p className="font-mono-horology text-[10px] text-[var(--ink-tertiary)] whitespace-nowrap overflow-hidden text-ellipsis">
+            <span className="opacity-85">#cat</span> · <span className="opacity-85">@14:15</span> ·{' '}
             <span className="opacity-85">@09:00-10:30</span>
           </p>
           {settings.ai.enabled && (
             <button
               type="button"
               onClick={() => setBackfillOpen((o) => !o)}
-              className="flex items-center gap-1 text-[10.5px] font-medium transition-colors cursor-pointer shrink-0"
+              className="flex items-center gap-1 text-[10.5px] font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               style={{ color: 'var(--accent-meridian)' }}
             >
               <Sparkles size={11} />
