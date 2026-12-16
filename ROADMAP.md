@@ -110,3 +110,16 @@
 - [x] Add **Printable Annual Monograph Export** (self-contained editorial HTML ready for `Print → Save as PDF`)
 - [x] Build local stdio **`daymark-mcp`** server (`mcp/daymark-mcp.mjs`) exposing structured calendar/review tools with live UI sync
 - [x] Write Vitest coverage for all v1.1 features, verify live smoke test, package **Daymark v1.1.0**, check off `ROADMAP.md`, and push to GitHub
+
+---
+
+## v1.2 — Precision Proportions, Granular Horizons & Literary Reflection Studio
+
+### Phase 10 — Resizable 4:6 Layout, Sub-Category Horizons & Editorial Reviews
+- [x] Make `Today` columns manually resizable via smooth vertical drag splitters (both Yesterday/Today split and Timeline/Stream split, persisted locally, double-click to reset)
+- [x] Set default 2-Day width ratio to **`4:6`** (`Yesterday 40% | Today 60%`) with pixel-aligned column headers
+- [x] Upgrade `Horizons` to bind directly to specific **Sub-Categories** (with inline `+ New sub` creation) + optional **Keyword Filter** (e.g. `ROS2`)
+- [x] Separate **Weekly Review** (Stoic Energy Audit + 15-min experiment) and **Monthly Review** (YearCompass High/Low Contrast + Keeps/Goodbyes + Editorial Letter) with independent period steppers & persistent local `reviews/` JSON archive
+- [x] Enrich AI reflection prompts to avoid dry timesheet recaps and include **Curated Sparks** (true stories, essays, books, passages, and verified clickable links)
+- [x] Redesign **Journal Archive** into a two-pane book-page browser with chronological volume index, miniature 24-hour day color ribbon, guided reflection templates, and clickable Markdown links
+- [x] Pass full test suite, live smoke test, package **Daymark v1.2.0**, and push to GitHub

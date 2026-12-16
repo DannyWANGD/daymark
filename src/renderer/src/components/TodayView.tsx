@@ -49,7 +49,35 @@ export function TodayView() {
   const [headlineDraft, setHeadlineDraft] = useState('')
   const [namingBusy, setNamingBusy] = useState(false)
   const [anchorsMenuOpen, setAnchorsMenuOpen] = useState(false)
+  const [rightWidth, setRightWidth] = useState<number>(() => settings.rightPaneWidth ?? 340)
+  const [resizingRight, setResizingRight] = useState(false)
   const anchorsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setRightWidth(settings.rightPaneWidth ?? 340)
+  }, [settings.rightPaneWidth])
+
+  useEffect(() => {
+    if (!resizingRight) return
+    let latestW = rightWidth
+    const onMove = (e: PointerEvent) => {
+      const next = Math.max(270, Math.min(520, Math.round(window.innerWidth - e.clientX)))
+      latestW = next
+      setRightWidth(next)
+    }
+    const onUp = () => {
+      setResizingRight(false)
+      void saveSettings({ ...settings, rightPaneWidth: latestW })
+    }
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    return () => {
+      document.body.style.cursor = ''
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+  }, [resizingRight])
 
   const todayKey = toDateKey()
   const isToday = selectedDate === todayKey
@@ -369,16 +397,37 @@ export function TodayView() {
         </div>
       </div>
 
-      {/* Main Split Body: 1-Day / 2-Day 24-Hour Timeline + Right Context Pane */}
+      {/* Main Split Body: Resizable 1-Day / 2-Day 24-Hour Timeline + Resizable Right Context Pane */}
       <div className="flex-1 flex min-h-0">
         <Timeline24h />
 
+        {/* Vertical Splitter Handle between Timeline and Stream/Inspector */}
+        <div
+          onPointerDown={(e) => {
+            e.preventDefault()
+            setResizingRight(true)
+          }}
+          onDoubleClick={() => {
+            setRightWidth(340)
+            void saveSettings({ ...settings, rightPaneWidth: 340 })
+          }}
+          title="Drag to resize Stream / Inspector panel · Double-click to reset"
+          className="w-[6px] shrink-0 cursor-col-resize relative group flex items-center justify-center"
+        >
+          <div
+            className="w-px h-full transition-colors group-hover:w-[2px] group-hover:bg-[var(--accent-meridian)]"
+            style={{
+              backgroundColor: resizingRight ? 'var(--accent-meridian)' : 'var(--border-hairline)'
+            }}
+          />
+        </div>
+
         {/* Right Pane: Interstitial Stream <-> Trace Inspector */}
         <section
-          className="w-[330px] shrink-0 border-l flex flex-col min-h-0"
+          className="shrink-0 flex flex-col min-h-0"
           style={{
-            backgroundColor: 'var(--bg-canvas)',
-            borderColor: 'var(--border-hairline)'
+            width: rightWidth,
+            backgroundColor: 'var(--bg-canvas)'
           }}
         >
           <div

@@ -1,20 +1,83 @@
-import { BookOpen, Check, Edit3, Feather, MessageSquareText, RefreshCw, Send, Sparkles } from 'lucide-react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Edit3,
+  ExternalLink,
+  Feather,
+  Flame,
+  MessageSquareText,
+  RefreshCw,
+  Search,
+  Send,
+  Sparkles,
+  Wind
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { computeReviewAnalytics, type EnergyCurvePoint } from '@shared/analytics'
-import { addDays, formatDuration, formatEditorialDate, formatShortDate, toDateKey } from '@shared/time'
-import type { AIReviewResult, DayRecord } from '@shared/types'
+import {
+  addDays,
+  formatDuration,
+  formatEditorialDate,
+  formatShortDate,
+  formatWeekdayShort,
+  getWeekDates,
+  hexToRgba,
+  toDateKey
+} from '@shared/time'
+import type {
+  Category,
+  CuratedSpark,
+  DayRecord,
+  MonthlyReviewResult,
+  WeeklyReviewResult
+} from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { CategoryIcon } from './CategoryIcon'
 import { EditorialMarkdown } from './EditorialMarkdown'
 
 type ReviewRange = 'day' | 'week' | 'month' | 'year'
-type StudioTab = 'journal' | 'synthesis' | 'ask' | 'letter'
+type StudioTab = 'weekly' | 'monthly' | 'journal' | 'ask'
 
 interface QATurn {
   id: number
   question: string
   answer: string
 }
+
+const SPARK_META: Record<CuratedSpark['kind'], { label: string; color: string }> = {
+  story: { label: 'TRUE STORY', color: '#B85D3B' },
+  essay: { label: 'ESSAY', color: '#4F6D8A' },
+  book: { label: 'BOOK', color: '#7C6482' },
+  quote: { label: 'PASSAGE', color: '#A8884E' },
+  idea: { label: 'LENS', color: '#5C7C66' }
+}
+
+const JOURNAL_TEMPLATES: { label: string; body: string }[] = [
+  {
+    label: 'Energy & Micro-Wins (Low-Pressure)',
+    body: `## Quiet Energy Check\n\n- **One small thing that steadied me today:** \n- **What drained me (without self-blame):** \n- **One tiny act of care I kept:** \n\n> Tomorrow only needs one gentle beginning.`
+  },
+  {
+    label: 'Stoic Evening Clearing',
+    body: `## Evening Clearing\n\n- **What was within my control that I handled well:** \n- **What was outside my control that I can set down tonight:** \n- **One honest lesson to carry into tomorrow:** \n`
+  },
+  {
+    label: 'Rose · Bud · Thorn',
+    body: `## Rose, Bud & Thorn\n\n- **Rose (a bright or calm moment):** \n- **Bud (something I am curious about tomorrow):** \n- **Thorn (a point of friction to soften):** \n`
+  }
+]
+
+const ASK_STARTERS = [
+  'Share a short true story or essay that resonates with my week',
+  'What moments quietly gave me the most life lately?',
+  'What one obligation or worry can I kindly drop next week?',
+  'Spot the hidden thread connecting my best mornings'
+]
 
 function buildSmoothPath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return ''
@@ -34,68 +97,218 @@ function buildSmoothPath(points: { x: number; y: number }[]): string {
   return d
 }
 
-const STARTER_PROMPTS = [
-  'What activities consistently lifted my energy?',
-  'Notice small wins or steadiness I overlooked',
-  'Suggest a gentle, realistic rhythm for tomorrow',
-  'Summarize the emotional texture of these days'
-]
+function shiftMonth(ym: string, delta: number): string {
+  const [y, m] = ym.split('-').map(Number)
+  const d = new Date(y, m - 1 + delta, 15)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+function formatMonthHeading(ym: string): string {
+  const [y, m] = ym.split('-').map(Number)
+  return new Date(y, m - 1, 15).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+}
+
+function SparksGallery({ sparks }: { sparks: CuratedSpark[] }) {
+  if (!sparks || sparks.length === 0) return null
+  return (
+    <div className="space-y-3 pt-1">
+      <div className="flex items-center gap-2 font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)]">
+        <Compass size={12} style={{ color: 'var(--accent-meridian)' }} />
+        <span>Curated Sparks · Stories, Essays & Reading Companions</span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        {sparks.map((spark, idx) => {
+          const meta = SPARK_META[spark.kind] || SPARK_META.idea
+          return (
+            <div
+              key={`${spark.title}-${idx}`}
+              className="p-4 rounded-2xl border flex flex-col justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--border-hairline)'
+              }}
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="font-mono-horology text-[9.5px] uppercase tracking-[0.12em] px-2 py-0.5 rounded-full"
+                    style={{
+                      backgroundColor: hexToRgba(meta.color, 0.16),
+                      color: meta.color
+                    }}
+                  >
+                    {meta.label}
+                  </span>
+                  {spark.url && (
+                    <a
+                      href={spark.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono-horology text-[10px] text-[var(--ink-secondary)] hover:text-[var(--accent-meridian)] transition-colors"
+                      title={spark.url}
+                    >
+                      <span>Open</span>
+                      <ExternalLink size={10} />
+                    </a>
+                  )}
+                </div>
+
+                <div>
+                  <h4 className="font-serif-editorial text-[18px] leading-snug text-[var(--ink-primary)] selectable">
+                    {spark.title}
+                  </h4>
+                  {spark.authorOrSource && (
+                    <div className="text-[11px] text-[var(--ink-tertiary)] mt-0.5 selectable">
+                      {spark.authorOrSource}
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-[12.5px] leading-[1.72] text-[var(--ink-secondary)] selectable">
+                  {spark.body}
+                </p>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function DayMiniRibbon({ day, catMap }: { day: DayRecord; catMap: Map<string, Category> }) {
+  return (
+    <div
+      className="h-2.5 w-full rounded-full overflow-hidden relative border"
+      style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-hairline)' }}
+      title="24-hour visual shape of this day (00:00 → 24:00)"
+    >
+      {day.traces.map((t) => {
+        const cat = catMap.get(t.categoryId)
+        const leftPct = (t.startMin / 1440) * 100
+        const widthPct = Math.max(0.6, ((t.endMin - t.startMin) / 1440) * 100)
+        return (
+          <div
+            key={t.id}
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: `${leftPct}%`,
+              width: `${widthPct}%`,
+              backgroundColor: cat?.color || '#4F6D8A'
+            }}
+          />
+        )
+      })}
+    </div>
+  )
+}
 
 export function ReviewView() {
   const {
     selectedDate,
-    day,
+    selectDate,
     categories,
     settings,
     revision,
-    updateReflection,
+    commitDayChange,
     setActiveView,
     showToast
   } = useDaymarkStore()
 
   const [range, setRange] = useState<ReviewRange>('week')
   const [days, setDays] = useState<DayRecord[]>([])
+  const [trendDays, setTrendDays] = useState<DayRecord[]>([])
   const [hoveredBucket, setHoveredBucket] = useState<EnergyCurvePoint | null>(null)
 
-  // Editorial Reflection & AI Studio state
-  const [studioTab, setStudioTab] = useState<StudioTab>('synthesis')
-  const [reflectionMode, setReflectionMode] = useState<'read' | 'edit'>('read')
-  const [reflectionDraft, setReflectionDraft] = useState('')
-  const [aiResult, setAiResult] = useState<AIReviewResult | null>(null)
-  const [aiLoading, setAiLoading] = useState(false)
+  // Studio Tab & Independent Weekly / Monthly Navigation
+  const [studioTab, setStudioTab] = useState<StudioTab>('weekly')
+  const [weekAnchor, setWeekAnchor] = useState<string>(selectedDate)
+  const [monthKey, setMonthKey] = useState<string>(selectedDate.slice(0, 7))
+
+  // Saved + Live Weekly & Monthly Review state
+  const [weeklyReview, setWeeklyReview] = useState<WeeklyReviewResult | null>(null)
+  const [weeklyLoading, setWeeklyLoading] = useState(false)
+  const [monthlyReview, setMonthlyReview] = useState<MonthlyReviewResult | null>(null)
+  const [monthlyLoading, setMonthlyLoading] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
   const [savedFlag, setSavedFlag] = useState(false)
 
+  // Ask Archive state
   const [askInput, setAskInput] = useState('')
   const [qaHistory, setQaHistory] = useState<QATurn[]>([])
   const [askLoading, setAskLoading] = useState(false)
-  const [monthlyLetter, setMonthlyLetter] = useState<string | null>(null)
-  const [letterLoading, setLetterLoading] = useState(false)
-  const [trendDays, setTrendDays] = useState<DayRecord[]>([])
 
+  // Journal Archive state (Two-pane editorial library)
+  const [journalList, setJournalList] = useState<DayRecord[]>([])
+  const [journalFilter, setJournalFilter] = useState<'all' | 'reflections' | 'month'>('all')
+  const [journalQuery, setJournalQuery] = useState('')
+  const [journalActiveDate, setJournalActiveDate] = useState<string>(selectedDate)
+  const [journalActiveRecord, setJournalActiveRecord] = useState<DayRecord | null>(null)
+  const [journalDraft, setJournalDraft] = useState('')
+  const [journalMode, setJournalMode] = useState<'read' | 'edit'>('read')
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false)
+
+  const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories])
+
+  // Week span for Weekly Review tab
+  const weekDates = useMemo(() => getWeekDates(weekAnchor), [weekAnchor])
+  const weekPeriodKey = `${weekDates[0]}_${weekDates[6]}`
+  const weekPeriodLabel = `${formatShortDate(weekDates[0])} – ${formatShortDate(weekDates[6])}`
+  const monthLabel = useMemo(() => formatMonthHeading(monthKey), [monthKey])
+
+  // Load saved Weekly Review from local vault reviews/ whenever week changes
   useEffect(() => {
     let active = true
-    void window.daymark
-      .loadDaysRange(addDays(selectedDate, -29), selectedDate)
-      .then((loaded) => {
-        if (active) setTrendDays(loaded)
-      })
+    setAiError(null)
+    void window.daymark.loadSavedWeeklyReview(weekPeriodKey).then((saved) => {
+      if (active) setWeeklyReview(saved)
+    })
     return () => {
       active = false
     }
-  }, [selectedDate, revision])
+  }, [weekPeriodKey, revision])
 
-  const trendAnalytics = useMemo(
-    () => computeReviewAnalytics(trendDays, categories, toDateKey()),
-    [trendDays, categories]
-  )
-
+  // Load saved Monthly Review from local vault reviews/ whenever month changes
   useEffect(() => {
-    const existing = day?.reflection || ''
-    setReflectionDraft(existing)
-    setReflectionMode(existing.trim() ? 'read' : 'edit')
-  }, [day?.date, day?.reflection])
+    let active = true
+    setAiError(null)
+    void window.daymark.loadSavedMonthlyReview(monthKey).then((saved) => {
+      if (active) setMonthlyReview(saved)
+    })
+    return () => {
+      active = false
+    }
+  }, [monthKey, revision])
 
+  // Load Journal Archive index
+  useEffect(() => {
+    let active = true
+    void window.daymark.listJournalDays().then((list) => {
+      if (!active) return
+      setJournalList(list)
+    })
+    return () => {
+      active = false
+    }
+  }, [revision])
+
+  // Load selected journal entry
+  useEffect(() => {
+    let active = true
+    void window.daymark.loadDay(journalActiveDate).then((rec) => {
+      if (!active) return
+      setJournalActiveRecord(rec)
+      setJournalDraft(rec.reflection || '')
+      setJournalMode(rec.reflection.trim() ? 'read' : 'edit')
+    })
+    return () => {
+      active = false
+    }
+  }, [journalActiveDate, revision])
+
+  // Telemetry range span
   const rangeSpan = useMemo(() => {
     if (range === 'day') return { start: selectedDate, end: selectedDate, label: formatShortDate(selectedDate) }
     if (range === 'week') {
@@ -120,23 +333,60 @@ export function ReviewView() {
     }
   }, [rangeSpan.start, rangeSpan.end, revision])
 
+  useEffect(() => {
+    let active = true
+    void window.daymark.loadDaysRange(addDays(selectedDate, -29), selectedDate).then((loaded) => {
+      if (active) setTrendDays(loaded)
+    })
+    return () => {
+      active = false
+    }
+  }, [selectedDate, revision])
+
   const analytics = useMemo(
     () => computeReviewAnalytics(days, categories, toDateKey()),
     [days, categories]
   )
+  const trendAnalytics = useMemo(
+    () => computeReviewAnalytics(trendDays, categories, toDateKey()),
+    [trendDays, categories]
+  )
 
-  const handleSynthesizeAI = async () => {
-    setStudioTab('synthesis')
-    setAiLoading(true)
+  const handleGenerateWeekly = async () => {
+    setWeeklyLoading(true)
     setAiError(null)
-    setSavedFlag(false)
     try {
-      const res = await window.daymark.generateAIReflection(days, rangeSpan.label)
-      setAiResult(res)
+      const weekDays = await window.daymark.loadDaysRange(weekDates[0], weekDates[6])
+      if (weekDays.length === 0) {
+        setAiError(`No recorded days found between ${weekPeriodLabel}.`)
+        return
+      }
+      const res = await window.daymark.generateWeeklyReviewAI(weekDays, weekPeriodKey, weekPeriodLabel)
+      setWeeklyReview(res)
+      showToast(`Saved weekly review for ${weekPeriodLabel}`)
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to reach AI provider.')
+      setAiError(err instanceof Error ? err.message : 'Unable to generate weekly review.')
     } finally {
-      setAiLoading(false)
+      setWeeklyLoading(false)
+    }
+  }
+
+  const handleGenerateMonthly = async () => {
+    setMonthlyLoading(true)
+    setAiError(null)
+    try {
+      const monthDays = await window.daymark.loadDaysRange(`${monthKey}-01`, `${monthKey}-31`)
+      if (monthDays.length === 0) {
+        setAiError(`No recorded days found in ${monthLabel}.`)
+        return
+      }
+      const res = await window.daymark.generateMonthlyReviewAI(monthDays, monthKey, monthLabel)
+      setMonthlyReview(res)
+      showToast(`Saved monthly review for ${monthLabel}`)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Unable to generate monthly review.')
+    } finally {
+      setMonthlyLoading(false)
     }
   }
 
@@ -157,51 +407,43 @@ export function ReviewView() {
     }
   }
 
-  const handleGenerateLetter = async () => {
-    setStudioTab('letter')
-    setLetterLoading(true)
-    setAiError(null)
-    try {
-      const monthPrefix = selectedDate.slice(0, 7)
-      const monthDays = await window.daymark.loadDaysRange(`${monthPrefix}-01`, `${monthPrefix}-31`)
-      const label = new Date(`${monthPrefix}-15T12:00:00`).toLocaleDateString('en-US', {
-        month: 'long',
-        year: 'numeric'
-      })
-      const text = await window.daymark.generateMonthlyLetterAI(monthDays, label)
-      setMonthlyLetter(text)
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to compose monthly letter.')
-    } finally {
-      setLetterLoading(false)
-    }
-  }
-
-  const saveTextToDailyReflection = async (markdownText: string) => {
-    setReflectionDraft(markdownText)
-    await updateReflection(markdownText)
-    setReflectionMode('read')
+  const archiveMarkdownToDay = async (targetDate: string, markdownText: string) => {
+    const rec = await window.daymark.loadDay(targetDate)
+    const combined = rec.reflection.trim()
+      ? `${rec.reflection.trim()}\n\n---\n\n${markdownText}`
+      : markdownText
+    await commitDayChange({ ...rec, reflection: combined }, false)
+    setJournalActiveDate(targetDate)
+    setJournalDraft(combined)
+    setJournalMode('read')
     setSavedFlag(true)
-    showToast(`Saved reflection into ${selectedDate}.json`)
-    setTimeout(() => setSavedFlag(false), 2400)
+    showToast(`Archived into ${targetDate} Journal`)
+    setTimeout(() => setSavedFlag(false), 2200)
   }
 
-  const handleSaveSynthesis = async () => {
-    if (!aiResult) return
-    const md = [
-      `## Reflection · ${rangeSpan.label}`,
-      '',
-      aiResult.summary,
-      ...(aiResult.patterns.length > 0
-        ? ['', '### Noticed Patterns', ...aiResult.patterns.map((p) => `- ${p}`)]
-        : []),
-      '',
-      `> ${aiResult.encouragement}`
-    ].join('\n')
-    await saveTextToDailyReflection(md)
+  const handleSaveJournalDraft = async (nextText: string) => {
+    if (!journalActiveRecord) return
+    const updated: DayRecord = { ...journalActiveRecord, reflection: nextText }
+    setJournalActiveRecord(updated)
+    await commitDayChange(updated, false)
   }
 
-  // SVG Circadian Energy Curve geometry
+  const filteredJournalDays = useMemo(() => {
+    const q = journalQuery.trim().toLowerCase()
+    return journalList.filter((d) => {
+      if (journalFilter === 'reflections' && !d.reflection.trim()) return false
+      if (journalFilter === 'month' && !d.date.startsWith(monthKey)) return false
+      if (!q) return true
+      return (
+        d.date.includes(q) ||
+        d.headline.toLowerCase().includes(q) ||
+        d.reflection.toLowerCase().includes(q) ||
+        d.traces.some((t) => t.title.toLowerCase().includes(q))
+      )
+    })
+  }, [journalList, journalFilter, journalQuery, monthKey])
+
+  // Circadian Energy Curve geometry
   const W = 680
   const H = 190
   const PAD_L = 42
@@ -235,20 +477,16 @@ export function ReviewView() {
       >
         <div>
           <h1 className="font-serif-editorial text-[26px] leading-tight text-[var(--ink-primary)]">
-            Review & Reflection
+            Review & Reflection Studio
           </h1>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-            Editorial reflection studio, circadian energy curve, and quiet telemetry ·{' '}
-            <span className="font-mono-horology">{rangeSpan.label}</span>
+            Distinct weekly & monthly editorial reviews, curated cultural sparks, journal library, and circadian telemetry.
           </p>
         </div>
 
         <div
           className="flex items-center p-0.5 rounded-xl border text-xs"
-          style={{
-            backgroundColor: 'var(--bg-elevated)',
-            borderColor: 'var(--border-hairline)'
-          }}
+          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
         >
           {(['day', 'week', 'month', 'year'] as ReviewRange[]).map((r) => {
             const active = range === r
@@ -272,8 +510,8 @@ export function ReviewView() {
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 pb-10">
-        {/* ─── 1. HERO FULL-WIDTH EDITORIAL REFLECTION & AI STUDIO ────────── */}
+      <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 pb-12">
+        {/* ─── 1. FLAGSHIP FULL-WIDTH EDITORIAL REFLECTION STUDIO ─────────── */}
         <section
           className="rounded-2xl border overflow-hidden"
           style={{
@@ -290,14 +528,7 @@ export function ReviewView() {
               borderColor: 'var(--border-hairline)'
             }}
           >
-            <div className="flex items-center gap-4 flex-wrap">
-              <div className="flex items-center gap-2">
-                <Sparkles size={15} style={{ color: 'var(--accent-meridian)' }} />
-                <span className="font-serif-editorial text-[20px] leading-none text-[var(--ink-primary)]">
-                  Reflection Studio
-                </span>
-              </div>
-
+            <div className="flex items-center gap-3 flex-wrap">
               <div
                 className="flex items-center p-0.5 rounded-xl border text-xs"
                 style={{
@@ -307,10 +538,10 @@ export function ReviewView() {
               >
                 {(
                   [
-                    { id: 'synthesis', label: 'AI Reflection', icon: Sparkles },
-                    { id: 'ask', label: 'Ask Archive', icon: MessageSquareText },
-                    { id: 'letter', label: 'Monthly Letter', icon: Feather },
-                    { id: 'journal', label: 'Daily Journal', icon: BookOpen }
+                    { id: 'weekly', label: 'Weekly Review', icon: Sparkles },
+                    { id: 'monthly', label: 'Monthly Review', icon: Feather },
+                    { id: 'journal', label: 'Journal Archive', icon: BookOpen },
+                    { id: 'ask', label: 'Ask Archive', icon: MessageSquareText }
                   ] as const
                 ).map((t) => {
                   const Icon = t.icon
@@ -320,7 +551,7 @@ export function ReviewView() {
                       key={t.id}
                       type="button"
                       onClick={() => setStudioTab(t.id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-medium transition-all cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                         color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
@@ -335,42 +566,24 @@ export function ReviewView() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setActiveView('settings')}
-                className="font-mono-horology text-[10.5px] px-2.5 py-1 rounded-full border transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-                style={{
-                  borderColor: 'var(--border-hairline)',
-                  color: settings.ai.enabled ? 'var(--accent-meridian)' : 'var(--ink-tertiary)'
-                }}
-                title="Configure AI provider in Settings"
-              >
-                {settings.ai.enabled
-                  ? `${settings.ai.provider.toUpperCase()} · ${settings.ai.model}`
-                  : 'OFFLINE · CLICK TO CONFIGURE AI'}
-              </button>
-
-              {settings.ai.enabled && studioTab === 'synthesis' && (
-                <button
-                  type="button"
-                  disabled={aiLoading || days.length === 0}
-                  onClick={() => void handleSynthesizeAI()}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-medium transition-opacity disabled:opacity-40 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--ink-primary)',
-                    color: 'var(--bg-surface)'
-                  }}
-                >
-                  <RefreshCw size={12.5} className={aiLoading ? 'animate-spin' : ''} />
-                  <span>{aiLoading ? 'Writing reflection…' : aiResult ? 'Regenerate' : 'Synthesize Reflection'}</span>
-                </button>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setActiveView('settings')}
+              className="font-mono-horology text-[10.5px] px-2.5 py-1 rounded-full border transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
+              style={{
+                borderColor: 'var(--border-hairline)',
+                color: settings.ai.enabled ? 'var(--accent-meridian)' : 'var(--ink-tertiary)'
+              }}
+              title="Configure AI provider in Settings"
+            >
+              {settings.ai.enabled
+                ? `${settings.ai.provider.toUpperCase()} · ${settings.ai.model}`
+                : 'OFFLINE · CONFIGURE AI'}
+            </button>
           </div>
 
-          {/* Studio Body — Spacious Magazine Spread */}
-          <div className="px-7 py-6">
+          {/* Studio Body */}
+          <div className="p-6 sm:p-7">
             {aiError && (
               <div
                 className="mb-5 px-4 py-3 rounded-xl border text-xs leading-relaxed selectable"
@@ -384,80 +597,173 @@ export function ReviewView() {
               </div>
             )}
 
-            {/* TAB 1: AI REFLECTION SYNTHESIS */}
-            {studioTab === 'synthesis' && (
-              <>
-                {!settings.ai.enabled ? (
-                  <div className="py-6 max-w-[660px] space-y-4">
-                    <h3 className="font-serif-editorial text-[26px] leading-snug text-[var(--ink-primary)]">
-                      Turn your recorded hours into quiet, lucid reflections.
-                    </h3>
-                    <p className="text-[13.5px] leading-[1.8] text-[var(--ink-secondary)]">
-                      Connect <strong className="font-medium text-[var(--ink-primary)]">DeepSeek</strong>, local{' '}
-                      <strong className="font-medium text-[var(--ink-primary)]">Ollama</strong>, or your own API key in Settings.
-                      Nothing is ever transmitted automatically—Daymark only synthesizes when you click the button.
-                    </p>
+            {/* ── TAB 1: WEEKLY REVIEW (Tactical Reset, Energy Audit & Sparks) ── */}
+            {studioTab === 'weekly' && (
+              <div className="space-y-6">
+                {/* Week Stepper & Generate Action */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWeekAnchor((d) => addDays(d, -7))}
+                      className="w-7 h-7 rounded-lg border flex items-center justify-center hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span className="font-mono-horology text-xs font-medium text-[var(--ink-primary)] px-1">
+                      Week · {weekPeriodLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setWeekAnchor((d) => addDays(d, 7))}
+                      className="w-7 h-7 rounded-lg border flex items-center justify-center hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWeekAnchor(toDateKey())}
+                      className="ml-1 px-2.5 py-1 rounded-full text-[11px] border hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      This Week
+                    </button>
+                  </div>
+
+                  {settings.ai.enabled ? (
+                    <button
+                      type="button"
+                      disabled={weeklyLoading}
+                      onClick={() => void handleGenerateWeekly()}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium disabled:opacity-40 cursor-pointer"
+                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+                    >
+                      <RefreshCw size={12.5} className={weeklyLoading ? 'animate-spin' : ''} />
+                      <span>
+                        {weeklyLoading
+                          ? 'Composing weekly review…'
+                          : weeklyReview
+                            ? 'Refresh Weekly Review'
+                            : 'Generate Weekly Review'}
+                      </span>
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       onClick={() => setActiveView('settings')}
-                      className="px-4 py-2.5 rounded-xl text-xs font-medium cursor-pointer"
+                      className="px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
                       style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
                     >
                       Connect DeepSeek / AI in Settings
                     </button>
-                  </div>
-                ) : aiLoading ? (
-                  <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
+                  )}
+                </div>
+
+                {weeklyLoading ? (
+                  <div className="py-12 flex flex-col items-center justify-center text-center space-y-2.5">
                     <RefreshCw size={20} className="animate-spin" style={{ color: 'var(--accent-meridian)' }} />
-                    <p className="font-italic-editorial text-[20px] text-[var(--ink-primary)]">
-                      Reading {rangeSpan.label} carefully…
+                    <p className="font-italic-editorial text-[21px] text-[var(--ink-primary)]">
+                      Reading the texture of {weekPeriodLabel}…
                     </p>
                     <p className="text-xs text-[var(--ink-tertiary)]">
-                      Distilling your recorded traces with {settings.ai.model}
+                      Auditing what charged your spirit and curating stories & reading sparks
                     </p>
                   </div>
-                ) : aiResult ? (
+                ) : weeklyReview ? (
                   <div className="space-y-6">
-                    {/* Magazine Lead Summary */}
-                    <div className="max-w-[780px] space-y-2">
+                    {/* Chapter Header + Narrative */}
+                    <div className="max-w-[780px] space-y-3">
                       <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)]">
-                        Editorial Synthesis · {rangeSpan.label}
+                        Weekly Tactical Reset · Stored Locally in Vault
                       </div>
-                      <EditorialMarkdown content={aiResult.summary} />
+                      <h2 className="font-serif-editorial text-[30px] leading-[1.15] text-[var(--ink-primary)] selectable">
+                        {weeklyReview.themeTitle}
+                      </h2>
+                      <EditorialMarkdown content={weeklyReview.narrative} />
                     </div>
 
-                    {/* Numbered Editorial Pattern Cards (01 / 02 / 03) */}
-                    {aiResult.patterns.length > 0 && (
-                      <div className="space-y-2.5">
-                        <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)]">
-                          Noticed Patterns
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                          {aiResult.patterns.map((pattern, idx) => (
-                            <div
-                              key={idx}
-                              className="p-4 rounded-xl border space-y-2"
-                              style={{
-                                backgroundColor: 'var(--bg-elevated)',
-                                borderColor: 'var(--border-hairline)'
-                              }}
-                            >
-                              <div
-                                className="font-mono-horology text-[11px] font-medium"
-                                style={{ color: 'var(--accent-meridian)' }}
+                    {/* Stoic Energy Audit: Chargers vs Gentle Release */}
+                    {(weeklyReview.energyChargers.length > 0 || weeklyReview.gentleRelease.length > 0) && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div
+                          className="p-5 rounded-2xl border space-y-3"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            borderColor: 'var(--border-hairline)'
+                          }}
+                        >
+                          <div className="flex items-center gap-2 font-mono-horology text-[10.5px] uppercase tracking-[0.1em] text-[#5C7C66]">
+                            <Flame size={12.5} />
+                            <span>What Charged Your Spirit</span>
+                          </div>
+                          <ul className="space-y-2">
+                            {weeklyReview.energyChargers.map((item, i) => (
+                              <li
+                                key={i}
+                                className="flex items-start gap-2.5 text-[13px] leading-[1.7] text-[var(--ink-primary)]/90 selectable"
                               >
-                                {String(idx + 1).padStart(2, '0')}
-                              </div>
-                              <p className="text-[13px] leading-[1.7] text-[var(--ink-primary)]/90 selectable">
-                                {pattern}
-                              </p>
-                            </div>
-                          ))}
+                                <span className="w-1.5 h-1.5 rounded-full mt-2.5 shrink-0 bg-[#5C7C66]" />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div
+                          className="p-5 rounded-2xl border space-y-3"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            borderColor: 'var(--border-hairline)'
+                          }}
+                        >
+                          <div className="flex items-center gap-2 font-mono-horology text-[10.5px] uppercase tracking-[0.1em] text-[var(--accent-meridian)]">
+                            <Wind size={12.5} />
+                            <span>Permission to Release</span>
+                          </div>
+                          <ul className="space-y-2">
+                            {weeklyReview.gentleRelease.map((item, i) => (
+                              <li
+                                key={i}
+                                className="flex items-start gap-2.5 text-[13px] leading-[1.7] text-[var(--ink-primary)]/90 selectable"
+                              >
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full mt-2.5 shrink-0"
+                                  style={{ backgroundColor: 'var(--accent-meridian)' }}
+                                />
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
                       </div>
                     )}
 
-                    {/* Closing Editorial Pull-Quote + Save Action */}
+                    {/* Next Week 15-Minute Micro-Experiment */}
+                    {weeklyReview.nextWeekExperiment && (
+                      <div
+                        className="p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3"
+                        style={{
+                          backgroundColor: 'var(--bg-elevated)',
+                          borderColor: 'var(--border-strong)'
+                        }}
+                      >
+                        <div className="space-y-1 max-w-[740px]">
+                          <div className="font-mono-horology text-[10px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)]">
+                            Next Week’s 15-Minute Experiment
+                          </div>
+                          <p className="text-[13.5px] leading-relaxed text-[var(--ink-primary)] selectable">
+                            {weeklyReview.nextWeekExperiment}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Curated Sparks: Stories, Essays, Books, Links */}
+                    <SparksGallery sparks={weeklyReview.sparks} />
+
+                    {/* Closing Quote + Archive Button */}
                     <div
                       className="pt-5 border-t flex flex-wrap items-center justify-between gap-4"
                       style={{ borderColor: 'var(--border-hairline)' }}
@@ -466,52 +772,536 @@ export function ReviewView() {
                         className="pl-4 py-0.5 border-l-2 font-italic-editorial text-[20px] leading-snug text-[var(--ink-primary)] max-w-[680px] selectable"
                         style={{ borderColor: 'var(--accent-meridian)' }}
                       >
-                        “{aiResult.encouragement}”
+                        “{weeklyReview.closingQuote}”
                       </blockquote>
 
                       <button
                         type="button"
-                        onClick={() => void handleSaveSynthesis()}
-                        className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
-                        style={{ borderColor: 'var(--border-strong)', color: 'var(--ink-primary)' }}
+                        onClick={() =>
+                          void archiveMarkdownToDay(
+                            weekDates[6],
+                            [
+                              `## Weekly Review · ${weeklyReview.themeTitle} (${weeklyReview.periodLabel})`,
+                              '',
+                              weeklyReview.narrative,
+                              '',
+                              '### What Charged My Spirit',
+                              ...weeklyReview.energyChargers.map((c) => `- ${c}`),
+                              '',
+                              '### Permission to Release',
+                              ...weeklyReview.gentleRelease.map((g) => `- ${g}`),
+                              '',
+                              `> ${weeklyReview.closingQuote}`
+                            ].join('\n')
+                          )
+                        }
+                        className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        style={{ borderColor: 'var(--border-strong)' }}
                       >
                         {savedFlag ? <Check size={13} className="text-[#5C7C66]" /> : <BookOpen size={13} />}
-                        <span>{savedFlag ? 'Saved to Daily Journal' : `Save into ${selectedDate}`}</span>
+                        <span>{savedFlag ? 'Archived to Journal' : 'Copy into Journal Archive'}</span>
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <div className="py-5 flex flex-wrap items-center justify-between gap-5">
-                    <div className="max-w-[620px] space-y-1.5">
-                      <h3 className="font-serif-editorial text-[24px] leading-snug text-[var(--ink-primary)]">
-                        Ready to reflect on {rangeSpan.label}.
-                      </h3>
-                      <p className="text-[13px] leading-relaxed text-[var(--ink-secondary)]">
-                        Click <strong className="font-medium text-[var(--ink-primary)]">Synthesize Reflection</strong> to generate a calm editorial overview, three rhythm patterns, and a closing note you can archive directly into your local JSON journal.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={days.length === 0}
-                      onClick={() => void handleSynthesizeAI()}
-                      className="flex items-center gap-2 px-5 py-3 rounded-xl text-[13px] font-medium disabled:opacity-40 cursor-pointer"
-                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
-                    >
-                      <Sparkles size={14} />
-                      <span>Synthesize Reflection</span>
-                    </button>
+                  <div className="py-8 max-w-[680px] space-y-3">
+                    <h3 className="font-serif-editorial text-[26px] leading-snug text-[var(--ink-primary)]">
+                      A humane weekly reset — never a dry timesheet.
+                    </h3>
+                    <p className="text-[13.5px] leading-[1.8] text-[var(--ink-secondary)]">
+                      Inspired by <strong className="font-medium text-[var(--ink-primary)]">Stoic Evening Clearing</strong> and{' '}
+                      <strong className="font-medium text-[var(--ink-primary)]">Energy Auditing</strong>: uncovers what actually nourished vs. drained your spirit during{' '}
+                      <span className="font-mono-horology">{weekPeriodLabel}</span>, suggests one gentle 15-minute experiment, and curates tailored true stories, essays, or books for your season. Saved automatically in your local vault.
+                    </p>
                   </div>
                 )}
-              </>
+              </div>
             )}
 
-            {/* TAB 2: ASK YOUR ARCHIVE */}
+            {/* ── TAB 2: MONTHLY REVIEW (YearCompass Macro Narrative & Letter) ── */}
+            {studioTab === 'monthly' && (
+              <div className="space-y-6">
+                {/* Month Stepper & Generate Action */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMonthKey((m) => shiftMonth(m, -1))}
+                      className="w-7 h-7 rounded-lg border flex items-center justify-center hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <span className="font-serif-editorial text-[20px] text-[var(--ink-primary)] px-1.5">
+                      {monthLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMonthKey((m) => shiftMonth(m, 1))}
+                      className="w-7 h-7 rounded-lg border flex items-center justify-center hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] cursor-pointer"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+
+                  {settings.ai.enabled ? (
+                    <button
+                      type="button"
+                      disabled={monthlyLoading}
+                      onClick={() => void handleGenerateMonthly()}
+                      className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium disabled:opacity-40 cursor-pointer"
+                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+                    >
+                      <Feather size={12.5} />
+                      <span>
+                        {monthlyLoading
+                          ? 'Composing monthly chapter…'
+                          : monthlyReview
+                            ? 'Refresh Monthly Review'
+                            : 'Generate Monthly Review'}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('settings')}
+                      className="px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
+                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+                    >
+                      Connect DeepSeek / AI in Settings
+                    </button>
+                  )}
+                </div>
+
+                {monthlyLoading ? (
+                  <div className="py-12 flex flex-col items-center justify-center text-center space-y-2.5">
+                    <RefreshCw size={20} className="animate-spin" style={{ color: 'var(--accent-meridian)' }} />
+                    <p className="font-italic-editorial text-[21px] text-[var(--ink-primary)]">
+                      Closing the chapter on {monthLabel}…
+                    </p>
+                  </div>
+                ) : monthlyReview ? (
+                  <div className="space-y-6">
+                    {/* Chapter Title + Intimate Editorial Letter */}
+                    <div
+                      className="p-6 sm:p-7 rounded-2xl border space-y-4 max-w-[820px]"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-hairline)'
+                      }}
+                    >
+                      <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.14em] text-[var(--accent-meridian)]">
+                        Monthly Chapter · {monthlyReview.periodLabel}
+                      </div>
+                      <h2 className="font-serif-editorial text-[32px] leading-[1.12] text-[var(--ink-primary)] selectable">
+                        {monthlyReview.monthTheme}
+                      </h2>
+                      <EditorialMarkdown content={monthlyReview.letterMarkdown} />
+                    </div>
+
+                    {/* YearCompass High / Low Contrast Lens */}
+                    {monthlyReview.highLowContrast && (
+                      <div
+                        className="p-5 rounded-2xl border space-y-2 max-w-[820px]"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-strong)'
+                        }}
+                      >
+                        <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)]">
+                          YearCompass Contrast · High Point vs. Low Fog
+                        </div>
+                        <p className="text-[13.5px] leading-[1.8] text-[var(--ink-primary)] selectable">
+                          {monthlyReview.highLowContrast}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* YearCompass Keeps vs Goodbyes */}
+                    {(monthlyReview.keepForward.length > 0 || monthlyReview.leaveBehind.length > 0) && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div
+                          className="p-5 rounded-2xl border space-y-3"
+                          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
+                        >
+                          <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[#5C7C66]">
+                            Carry Into Next Month
+                          </div>
+                          <ul className="space-y-2">
+                            {monthlyReview.keepForward.map((item, i) => (
+                              <li key={i} className="flex items-start gap-2.5 text-[13px] leading-[1.7] selectable">
+                                <span className="font-mono-horology text-[11px] text-[#5C7C66] mt-0.5">
+                                  0{i + 1}
+                                </span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div
+                          className="p-5 rounded-2xl border space-y-3"
+                          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
+                        >
+                          <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[var(--accent-meridian)]">
+                            Leave Gently Behind
+                          </div>
+                          <ul className="space-y-2">
+                            {monthlyReview.leaveBehind.map((item, i) => (
+                              <li key={i} className="flex items-start gap-2.5 text-[13px] leading-[1.7] selectable">
+                                <span
+                                  className="font-mono-horology text-[11px] mt-0.5"
+                                  style={{ color: 'var(--accent-meridian)' }}
+                                >
+                                  0{i + 1}
+                                </span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Monthly Curated Cultural Companions */}
+                    <SparksGallery sparks={monthlyReview.sparks} />
+
+                    {/* Closing Seal */}
+                    <div
+                      className="pt-5 border-t flex flex-wrap items-center justify-between gap-4"
+                      style={{ borderColor: 'var(--border-hairline)' }}
+                    >
+                      <blockquote
+                        className="pl-4 py-0.5 border-l-2 font-italic-editorial text-[20px] leading-snug text-[var(--ink-primary)] max-w-[680px] selectable"
+                        style={{ borderColor: 'var(--accent-meridian)' }}
+                      >
+                        “{monthlyReview.closingQuote}”
+                      </blockquote>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void archiveMarkdownToDay(
+                            selectedDate,
+                            [
+                              `## Monthly Chapter · ${monthlyReview.monthTheme} (${monthlyReview.periodLabel})`,
+                              '',
+                              monthlyReview.letterMarkdown,
+                              '',
+                              `> ${monthlyReview.closingQuote}`
+                            ].join('\n')
+                          )
+                        }
+                        className="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        style={{ borderColor: 'var(--border-strong)' }}
+                      >
+                        <BookOpen size={13} />
+                        <span>Copy into {selectedDate} Journal</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-8 max-w-[680px] space-y-3">
+                    <h3 className="font-serif-editorial text-[26px] leading-snug text-[var(--ink-primary)]">
+                      Close {monthLabel} as a coherent chapter of your life.
+                    </h3>
+                    <p className="text-[13.5px] leading-[1.8] text-[var(--ink-secondary)]">
+                      Distinct from the tactical weekly reset: zooms out using <strong className="font-medium text-[var(--ink-primary)]">YearCompass</strong> principles—contrasting your brightest days against your heaviest fog, naming what to keep and what to leave behind, writing an intimate monthly letter, and curating books, stories, or essays that match your current season.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── TAB 3: REDESIGNED TWO-PANE EDITORIAL JOURNAL ARCHIVE ── */}
+            {studioTab === 'journal' && (
+              <div className="grid grid-cols-1 lg:grid-cols-[290px_minmax(0,1fr)] gap-5 min-h-[430px]">
+                {/* Left Pane: Chronological Book Volume Index */}
+                <div
+                  className="rounded-2xl border flex flex-col overflow-hidden max-h-[540px]"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-hairline)'
+                  }}
+                >
+                  <div className="p-3 border-b space-y-2.5" style={{ borderColor: 'var(--border-hairline)' }}>
+                    <div
+                      className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border"
+                      style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+                    >
+                      <Search size={12.5} className="text-[var(--ink-tertiary)] shrink-0" />
+                      <input
+                        value={journalQuery}
+                        onChange={(e) => setJournalQuery(e.target.value)}
+                        placeholder="Filter journal entries..."
+                        className="flex-1 bg-transparent text-xs outline-none selectable"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {(
+                        [
+                          { id: 'all', label: 'All Days' },
+                          { id: 'reflections', label: 'Written' },
+                          { id: 'month', label: monthKey }
+                        ] as const
+                      ).map((f) => {
+                        const active = journalFilter === f.id
+                        return (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setJournalFilter(f.id)}
+                            className="flex-1 py-1 rounded-lg text-[10.5px] font-medium transition-colors cursor-pointer"
+                            style={{
+                              backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                              color: active ? 'var(--ink-primary)' : 'var(--ink-tertiary)'
+                            }}
+                          >
+                            {f.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                    {filteredJournalDays.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-[var(--ink-tertiary)] px-3">
+                        No matching days in this view.
+                      </div>
+                    ) : (
+                      filteredJournalDays.map((entry) => {
+                        const active = entry.date === journalActiveDate
+                        const totalMin = entry.traces.reduce(
+                          (a, t) => a + Math.max(0, t.endMin - t.startMin),
+                          0
+                        )
+                        const hasReflection = entry.reflection.trim().length > 0
+                        return (
+                          <button
+                            key={entry.date}
+                            type="button"
+                            onClick={() => setJournalActiveDate(entry.date)}
+                            className="w-full text-left p-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3"
+                            style={{
+                              backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                              borderColor: active ? 'var(--border-strong)' : 'transparent',
+                              boxShadow: active ? 'var(--shadow-subtle)' : 'none'
+                            }}
+                          >
+                            <div className="w-10 shrink-0 text-center pt-0.5">
+                              <div className="font-serif-editorial text-[21px] leading-none text-[var(--ink-primary)]">
+                                {entry.date.slice(8)}
+                              </div>
+                              <div className="font-mono-horology text-[9px] uppercase text-[var(--ink-tertiary)] mt-0.5">
+                                {formatWeekdayShort(entry.date)}
+                              </div>
+                            </div>
+
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
+                                  {entry.date.slice(0, 7)}
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  {hasReflection && (
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full"
+                                      style={{ backgroundColor: 'var(--accent-meridian)' }}
+                                      title="Has written reflection"
+                                    />
+                                  )}
+                                  <span className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
+                                    {formatDuration(totalMin)}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="font-italic-editorial text-[14px] text-[var(--ink-primary)] truncate mt-0.5">
+                                {entry.headline || `${entry.traces.length} recorded traces`}
+                              </div>
+                              {hasReflection && (
+                                <p className="text-[11px] text-[var(--ink-secondary)] line-clamp-1 mt-0.5">
+                                  {entry.reflection.replace(/[#>*_`]/g, '').trim()}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Pane: Book-Page Reading & Writing Spread */}
+                <div
+                  className="rounded-2xl border p-6 sm:p-7 flex flex-col justify-between space-y-5"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-hairline)'
+                  }}
+                >
+                  {journalActiveRecord ? (
+                    <div className="space-y-5">
+                      {/* Page Header */}
+                      <div className="space-y-3 border-b pb-4" style={{ borderColor: 'var(--border-hairline)' }}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 font-mono-horology text-[11px] text-[var(--ink-tertiary)]">
+                            <Calendar size={12} style={{ color: 'var(--accent-meridian)' }} />
+                            <span>{journalActiveRecord.date}</span>
+                            <span>·</span>
+                            <span>
+                              {formatDuration(
+                                journalActiveRecord.traces.reduce(
+                                  (a, t) => a + Math.max(0, t.endMin - t.startMin),
+                                  0
+                                )
+                              )}{' '}
+                              recorded
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {/* Guided Reflection Template Insert */}
+                            <div className="relative">
+                              <button
+                                type="button"
+                                onClick={() => setTemplateMenuOpen((o) => !o)}
+                                className="px-2.5 py-1 rounded-lg border text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                                style={{ borderColor: 'var(--border-hairline)' }}
+                              >
+                                + Prompt Template
+                              </button>
+                              {templateMenuOpen && (
+                                <div
+                                  className="absolute right-0 mt-1.5 w-60 rounded-xl border p-1.5 z-30 space-y-0.5"
+                                  style={{
+                                    backgroundColor: 'var(--bg-surface)',
+                                    borderColor: 'var(--border-strong)',
+                                    boxShadow: 'var(--shadow-float)'
+                                  }}
+                                >
+                                  {JOURNAL_TEMPLATES.map((tpl) => (
+                                    <button
+                                      key={tpl.label}
+                                      type="button"
+                                      onClick={() => {
+                                        const next = journalDraft.trim()
+                                          ? `${journalDraft.trim()}\n\n${tpl.body}`
+                                          : tpl.body
+                                        setJournalDraft(next)
+                                        setJournalMode('edit')
+                                        setTemplateMenuOpen(false)
+                                        void handleSaveJournalDraft(next)
+                                      }}
+                                      className="w-full text-left px-2.5 py-2 rounded-lg text-xs hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                                    >
+                                      {tpl.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Read / Edit Switch */}
+                            <div
+                              className="flex items-center p-0.5 rounded-lg border text-[11px]"
+                              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setJournalMode('read')}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-md font-medium cursor-pointer"
+                                style={{
+                                  backgroundColor: journalMode === 'read' ? 'var(--bg-elevated)' : 'transparent',
+                                  color: journalMode === 'read' ? 'var(--ink-primary)' : 'var(--ink-secondary)'
+                                }}
+                              >
+                                <BookOpen size={11} />
+                                <span>Read</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setJournalMode('edit')}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-md font-medium cursor-pointer"
+                                style={{
+                                  backgroundColor: journalMode === 'edit' ? 'var(--bg-elevated)' : 'transparent',
+                                  color: journalMode === 'edit' ? 'var(--ink-primary)' : 'var(--ink-secondary)'
+                                }}
+                              >
+                                <Edit3 size={11} />
+                                <span>Edit</span>
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => void selectDate(journalActiveRecord.date, true)}
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                              style={{ borderColor: 'var(--border-hairline)' }}
+                              title="Open this day on the 24-hour timeline"
+                            >
+                              <span>Timeline</span>
+                              <ArrowUpRight size={11} />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <h2 className="font-serif-editorial text-[26px] leading-tight text-[var(--ink-primary)]">
+                            {formatEditorialDate(journalActiveRecord.date)}
+                          </h2>
+                          {journalActiveRecord.headline && (
+                            <p className="font-italic-editorial text-[17.5px] text-[var(--ink-secondary)] mt-1">
+                              “{journalActiveRecord.headline}”
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Miniature 24h Day Color Ribbon */}
+                        <DayMiniRibbon day={journalActiveRecord} catMap={catMap} />
+                      </div>
+
+                      {/* Journal Page Body */}
+                      {journalMode === 'read' && journalDraft.trim() ? (
+                        <div className="max-w-[720px] py-1">
+                          <EditorialMarkdown content={journalDraft} />
+                        </div>
+                      ) : (
+                        <textarea
+                          value={journalDraft}
+                          onChange={(e) => setJournalDraft(e.target.value)}
+                          onBlur={() => {
+                            if (journalDraft !== (journalActiveRecord.reflection || '')) {
+                              void handleSaveJournalDraft(journalDraft)
+                            }
+                          }}
+                          rows={10}
+                          placeholder="Write your reflection for this day (Markdown supported: ## headings, **bold**, - bullets, > quotes, [links](https://...)) — or pick a + Prompt Template above."
+                          className="w-full p-4 rounded-xl border text-[14px] leading-[1.85] outline-none resize-y selectable focus:border-[var(--border-strong)]"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            borderColor: 'var(--border-hairline)'
+                          }}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="py-12 text-center text-xs text-[var(--ink-tertiary)]">
+                      Select any day from the archive on the left.
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 4: ASK YOUR ARCHIVE ── */}
             {studioTab === 'ask' && (
               <div className="space-y-5">
                 {!settings.ai.enabled ? (
                   <div className="py-4 space-y-3">
                     <p className="text-[13.5px] text-[var(--ink-secondary)]">
-                      Enable DeepSeek, Ollama, or your BYOK provider in Settings to have conversations directly with your local life archive.
+                      Enable DeepSeek, Ollama, or your BYOK provider in Settings to ask soulful questions directly against your local archive.
                     </p>
                     <button
                       type="button"
@@ -524,7 +1314,6 @@ export function ReviewView() {
                   </div>
                 ) : (
                   <>
-                    {/* Spacious Question Composer */}
                     <form
                       onSubmit={(e) => {
                         e.preventDefault()
@@ -539,7 +1328,7 @@ export function ReviewView() {
                       <input
                         value={askInput}
                         onChange={(e) => setAskInput(e.target.value)}
-                        placeholder={`Ask about ${rangeSpan.label} in English or 中文 — e.g. "What gave me the steadiest energy this week?"`}
+                        placeholder={`Ask about ${rangeSpan.label} in English or 中文 — ask for stories, book recs, or hidden patterns...`}
                         className="flex-1 bg-transparent text-[13.5px] outline-none selectable"
                       />
                       <button
@@ -553,9 +1342,8 @@ export function ReviewView() {
                       </button>
                     </form>
 
-                    {/* Thoughtful One-Click Starters */}
                     <div className="flex flex-wrap gap-2">
-                      {STARTER_PROMPTS.map((q) => (
+                      {ASK_STARTERS.map((q) => (
                         <button
                           key={q}
                           type="button"
@@ -569,7 +1357,6 @@ export function ReviewView() {
                       ))}
                     </div>
 
-                    {/* Spacious Multi-Turn Editorial Q&A Feed */}
                     {qaHistory.length > 0 && (
                       <div className="space-y-4 pt-2">
                         {qaHistory.map((turn) => (
@@ -581,14 +1368,18 @@ export function ReviewView() {
                               borderColor: 'var(--border-hairline)'
                             }}
                           >
-                            <div className="flex items-start justify-between gap-4 border-b pb-3" style={{ borderColor: 'var(--border-hairline)' }}>
+                            <div
+                              className="flex items-start justify-between gap-4 border-b pb-3"
+                              style={{ borderColor: 'var(--border-hairline)' }}
+                            >
                               <h4 className="font-serif-editorial text-[19px] leading-snug text-[var(--ink-primary)]">
                                 {turn.question}
                               </h4>
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void saveTextToDailyReflection(
+                                  void archiveMarkdownToDay(
+                                    selectedDate,
                                     `## ${turn.question}\n\n${turn.answer}`
                                   )
                                 }
@@ -609,162 +1400,6 @@ export function ReviewView() {
                 )}
               </div>
             )}
-
-            {/* TAB 3: MONTHLY AI GROWTH LETTER */}
-            {studioTab === 'letter' && (
-              <div className="space-y-5">
-                {!settings.ai.enabled ? (
-                  <div className="py-4 space-y-3">
-                    <p className="text-[13.5px] text-[var(--ink-secondary)]">
-                      Enable DeepSeek, Ollama, or your BYOK provider in Settings to receive an intimate editorial growth letter reflecting on your month.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setActiveView('settings')}
-                      className="px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
-                    >
-                      Configure AI in Settings
-                    </button>
-                  </div>
-                ) : letterLoading ? (
-                  <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
-                    <RefreshCw size={20} className="animate-spin" style={{ color: 'var(--accent-meridian)' }} />
-                    <p className="font-italic-editorial text-[20px] text-[var(--ink-primary)]">
-                      Composing your monthly letter…
-                    </p>
-                  </div>
-                ) : monthlyLetter ? (
-                  <div className="space-y-5">
-                    <div
-                      className="p-6 sm:p-7 rounded-2xl border max-w-[780px]"
-                      style={{
-                        backgroundColor: 'var(--bg-elevated)',
-                        borderColor: 'var(--border-hairline)'
-                      }}
-                    >
-                      <EditorialMarkdown content={monthlyLetter} />
-                    </div>
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => void saveTextToDailyReflection(monthlyLetter)}
-                        className="px-4 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] cursor-pointer"
-                        style={{ borderColor: 'var(--border-strong)' }}
-                      >
-                        Save into {selectedDate} Journal
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleGenerateLetter()}
-                        className="px-3.5 py-2 rounded-xl text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                      >
-                        Rewrite Letter
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-5 flex flex-wrap items-center justify-between gap-5">
-                    <div className="max-w-[620px] space-y-1.5">
-                      <h3 className="font-serif-editorial text-[24px] leading-snug text-[var(--ink-primary)]">
-                        A quiet letter from {selectedDate.slice(0, 7)}.
-                      </h3>
-                      <p className="text-[13px] leading-relaxed text-[var(--ink-secondary)]">
-                        Reads this month’s headlines, recorded hours, and Horizons progress to compose a personal growth letter noticing steady progress you might overlook day to day.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleGenerateLetter()}
-                      className="flex items-center gap-2 px-5 py-3 rounded-xl text-[13px] font-medium cursor-pointer"
-                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
-                    >
-                      <Feather size={14} />
-                      <span>Write Monthly Letter</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB 4: DAILY JOURNAL REFLECTION (READ / EDIT MODE) */}
-            {studioTab === 'journal' && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <div className="font-mono-horology text-[10.5px] uppercase tracking-[0.12em] text-[var(--ink-tertiary)]">
-                      {formatEditorialDate(selectedDate)}
-                    </div>
-                    {day?.headline && (
-                      <div className="font-italic-editorial text-[19px] text-[var(--ink-primary)] mt-0.5">
-                        {day.headline}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="flex items-center p-0.5 rounded-lg border text-xs"
-                      style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setReflectionMode('read')}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-md font-medium cursor-pointer"
-                        style={{
-                          backgroundColor: reflectionMode === 'read' ? 'var(--bg-surface)' : 'transparent',
-                          color: reflectionMode === 'read' ? 'var(--ink-primary)' : 'var(--ink-secondary)'
-                        }}
-                      >
-                        <BookOpen size={12} />
-                        <span>Read</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setReflectionMode('edit')}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-md font-medium cursor-pointer"
-                        style={{
-                          backgroundColor: reflectionMode === 'edit' ? 'var(--bg-surface)' : 'transparent',
-                          color: reflectionMode === 'edit' ? 'var(--ink-primary)' : 'var(--ink-secondary)'
-                        }}
-                      >
-                        <Edit3 size={12} />
-                        <span>Edit</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {reflectionMode === 'read' && reflectionDraft.trim() ? (
-                  <div
-                    className="p-6 rounded-2xl border max-w-[780px]"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-hairline)'
-                    }}
-                  >
-                    <EditorialMarkdown content={reflectionDraft} />
-                  </div>
-                ) : (
-                  <textarea
-                    value={reflectionDraft}
-                    onChange={(e) => setReflectionDraft(e.target.value)}
-                    onBlur={() => {
-                      if (reflectionDraft !== (day?.reflection || '')) {
-                        void updateReflection(reflectionDraft)
-                      }
-                    }}
-                    rows={8}
-                    placeholder="Write your reflection for this day (Markdown supported: ## headings, **bold**, - bullets, > quotes)..."
-                    className="w-full p-5 rounded-2xl border text-[14px] leading-[1.8] outline-none resize-y selectable focus:border-[var(--border-strong)]"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      borderColor: 'var(--border-hairline)'
-                    }}
-                  />
-                )}
-              </div>
-            )}
           </div>
         </section>
 
@@ -774,7 +1409,7 @@ export function ReviewView() {
             {
               label: 'Recorded Time',
               value: formatDuration(analytics.totalMinutes),
-              sub: `${analytics.activeDays} active ${analytics.activeDays === 1 ? 'day' : 'days'}`
+              sub: `${analytics.activeDays} active ${analytics.activeDays === 1 ? 'day' : 'days'} · ${rangeSpan.label}`
             },
             {
               label: 'Daily Average',
@@ -831,7 +1466,10 @@ export function ReviewView() {
               </p>
             </div>
             {hoveredBucket && (
-              <div className="font-mono-horology text-xs px-3 py-1 rounded-full border" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div
+                className="font-mono-horology text-xs px-3 py-1 rounded-full border"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
                 {hoveredBucket.label} ·{' '}
                 <span style={{ color: 'var(--accent-meridian)' }}>
                   {hoveredBucket.score > 0.35
@@ -939,7 +1577,7 @@ export function ReviewView() {
           </div>
         </div>
 
-        {/* ─── 3.5 30-DAY MOMENTUM & 7-DAY MOVING AVERAGE TRENDLINE ──────── */}
+        {/* ─── 4. 30-DAY MOMENTUM & 7-DAY MOVING AVERAGE TRENDLINE ────────── */}
         {trendAnalytics.momentumTrend.length >= 2 && (() => {
           const pts = trendAnalytics.momentumTrend
           const maxM = Math.max(360, ...pts.map((p) => p.totalMinutes))
@@ -1012,7 +1650,6 @@ export function ReviewView() {
                   )
                 })}
 
-                {/* Daily translucent bars */}
                 {pts.map((p, idx) => {
                   const x = pl + idx * stepX
                   const barW = Math.max(4, Math.min(14, stepX * 0.55))
@@ -1033,36 +1670,13 @@ export function ReviewView() {
                   )
                 })}
 
-                {/* 7-day rolling focus line */}
-                <path
-                  d={buildSmoothPath(avgFocusPts)}
-                  fill="none"
-                  stroke="#4F6D8A"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
+                <path d={buildSmoothPath(avgFocusPts)} fill="none" stroke="#4F6D8A" strokeWidth="2" strokeLinecap="round" />
+                <path d={buildSmoothPath(avgTotalPts)} fill="none" stroke="var(--accent-meridian)" strokeWidth="2.3" strokeLinecap="round" />
 
-                {/* 7-day rolling total steadiness line */}
-                <path
-                  d={buildSmoothPath(avgTotalPts)}
-                  fill="none"
-                  stroke="var(--accent-meridian)"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                />
-
-                {/* Start & End date captions */}
                 <text x={pl} y={th - 6} fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="IBM Plex Mono, monospace">
                   {pts[0].date.slice(5)}
                 </text>
-                <text
-                  x={tw - pr}
-                  y={th - 6}
-                  textAnchor="end"
-                  fontSize="9.5"
-                  fill="var(--ink-tertiary)"
-                  fontFamily="IBM Plex Mono, monospace"
-                >
+                <text x={tw - pr} y={th - 6} textAnchor="end" fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="IBM Plex Mono, monospace">
                   {pts[pts.length - 1].date.slice(5)}
                 </text>
               </svg>
@@ -1070,7 +1684,7 @@ export function ReviewView() {
           )
         })()}
 
-        {/* ─── 4. TIME BY CATEGORY & DAILY RHYTHM ─────────────────────────── */}
+        {/* ─── 5. TIME BY CATEGORY & DAILY RHYTHM ─────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div
             className="p-5 rounded-2xl border space-y-4"

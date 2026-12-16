@@ -48,6 +48,15 @@ const api: DaymarkAPI = {
 
   generateAIReflection: (days: DayRecord[], rangeLabel: string) =>
     ipcRenderer.invoke('daymark:generate-ai-reflection', days, rangeLabel),
+  generateWeeklyReviewAI: (days: DayRecord[], periodKey: string, periodLabel: string) =>
+    ipcRenderer.invoke('daymark:generate-weekly-review-ai', days, periodKey, periodLabel),
+  generateMonthlyReviewAI: (days: DayRecord[], periodKey: string, periodLabel: string) =>
+    ipcRenderer.invoke('daymark:generate-monthly-review-ai', days, periodKey, periodLabel),
+  loadSavedWeeklyReview: (periodKey: string) =>
+    ipcRenderer.invoke('daymark:load-saved-weekly-review', periodKey),
+  loadSavedMonthlyReview: (periodKey: string) =>
+    ipcRenderer.invoke('daymark:load-saved-monthly-review', periodKey),
+  listJournalDays: () => ipcRenderer.invoke('daymark:list-journal-days'),
   generateMonthlyLetterAI: (days: DayRecord[], monthLabel: string) =>
     ipcRenderer.invoke('daymark:generate-monthly-letter-ai', days, monthLabel),
   planMyDayAI: (date: string, intentions: string, recentDays: DayRecord[], existingDay: DayRecord) =>

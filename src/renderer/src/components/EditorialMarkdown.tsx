@@ -1,9 +1,9 @@
 import React from 'react'
 
 function renderInline(text: string): React.ReactNode[] {
-  // Parse **bold**, *italic*, and `code/time` inline tokens cleanly
+  // Parse [link](https://...), **bold**, *italic*, and `code/time` inline tokens cleanly
   const tokens: React.ReactNode[] = []
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g
+  const regex = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g
   let lastIndex = 0
   let match: RegExpExecArray | null
 
@@ -12,7 +12,20 @@ function renderInline(text: string): React.ReactNode[] {
       tokens.push(text.slice(lastIndex, match.index))
     }
     const raw = match[0]
-    if (raw.startsWith('**') && raw.endsWith('**')) {
+    const linkMatch = raw.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/)
+    if (linkMatch) {
+      tokens.push(
+        <a
+          key={match.index}
+          href={linkMatch[2]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-4 decoration-[var(--accent-meridian)]/60 hover:decoration-[var(--accent-meridian)] text-[var(--ink-primary)] transition-colors"
+        >
+          {linkMatch[1]}
+        </a>
+      )
+    } else if (raw.startsWith('**') && raw.endsWith('**')) {
       tokens.push(
         <strong key={match.index} className="font-semibold text-[var(--ink-primary)]">
           {raw.slice(2, -2)}

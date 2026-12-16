@@ -21,6 +21,8 @@ import {
   parseNaturalLogWithAI,
   planMyDayWithAI,
   synthesizeAIReflection,
+  synthesizeMonthlyReviewWithAI,
+  synthesizeWeeklyReviewWithAI,
   testAIConnection
 } from './aiService'
 import { readVaultPointer, writeVaultPointer } from './appConfig'
@@ -589,6 +591,67 @@ function registerIpcHandlers(): void {
       vaultService.loadCategories()
     ])
     return synthesizeAIReflection(settings.ai, days, categories, rangeLabel, electronFetch)
+  })
+
+  ipcMain.handle(
+    'daymark:generate-weekly-review-ai',
+    async (_e, days: DayRecord[], periodKey: string, periodLabel: string) => {
+      if (!vaultService) throw new Error('Vault not initialized')
+      const [settings, categories, goals] = await Promise.all([
+        vaultService.loadSettings(),
+        vaultService.loadCategories(),
+        vaultService.loadGoals()
+      ])
+      const review = await synthesizeWeeklyReviewWithAI(
+        settings.ai,
+        days,
+        categories,
+        goals,
+        periodKey,
+        periodLabel,
+        electronFetch
+      )
+      await vaultService.saveWeeklyReview(review)
+      return review
+    }
+  )
+
+  ipcMain.handle(
+    'daymark:generate-monthly-review-ai',
+    async (_e, days: DayRecord[], periodKey: string, periodLabel: string) => {
+      if (!vaultService) throw new Error('Vault not initialized')
+      const [settings, categories, goals] = await Promise.all([
+        vaultService.loadSettings(),
+        vaultService.loadCategories(),
+        vaultService.loadGoals()
+      ])
+      const review = await synthesizeMonthlyReviewWithAI(
+        settings.ai,
+        days,
+        categories,
+        goals,
+        periodKey,
+        periodLabel,
+        electronFetch
+      )
+      await vaultService.saveMonthlyReview(review)
+      return review
+    }
+  )
+
+  ipcMain.handle('daymark:load-saved-weekly-review', async (_e, periodKey: string) => {
+    if (!vaultService) return null
+    return vaultService.loadWeeklyReview(periodKey)
+  })
+
+  ipcMain.handle('daymark:load-saved-monthly-review', async (_e, periodKey: string) => {
+    if (!vaultService) return null
+    return vaultService.loadMonthlyReview(periodKey)
+  })
+
+  ipcMain.handle('daymark:list-journal-days', async () => {
+    if (!vaultService) return []
+    return vaultService.listJournalDays()
   })
 
   ipcMain.handle('daymark:generate-monthly-letter-ai', async (_e, days: DayRecord[], monthLabel: string) => {

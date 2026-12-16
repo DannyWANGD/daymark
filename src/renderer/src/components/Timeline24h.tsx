@@ -200,6 +200,7 @@ export function Timeline24h() {
     selectDate,
     categories,
     settings,
+    saveSettings,
     calendarEvents,
     selectedTraceId,
     selectTrace,
@@ -214,12 +215,47 @@ export function Timeline24h() {
   } = useDaymarkStore()
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const columnsWrapRef = useRef<HTMLDivElement>(null)
   const colRefs = useRef<Record<string, HTMLDivElement | null>>({})
   const [nowMin, setNowMin] = useState(() => getNowMinutes())
   const [drag, setDrag] = useState<DragState | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [inlineEdit, setInlineEdit] = useState<{ date: string; traceId: string; value: string } | null>(null)
+  const [leftRatio, setLeftRatio] = useState<number>(() => settings.twoDayLeftRatio ?? 0.4)
+  const [resizingCols, setResizingCols] = useState(false)
   const didInitialScrollRef = useRef(false)
+
+  useEffect(() => {
+    setLeftRatio(settings.twoDayLeftRatio ?? 0.4)
+  }, [settings.twoDayLeftRatio])
+
+  // Smooth horizontal drag splitter between Yesterday (40%) and Today (60%)
+  useEffect(() => {
+    if (!resizingCols) return
+    let latestRatio = leftRatio
+
+    const onMove = (e: PointerEvent) => {
+      const rect = columnsWrapRef.current?.getBoundingClientRect()
+      if (!rect || rect.width <= 0) return
+      const next = Math.max(0.24, Math.min(0.68, (e.clientX - rect.left) / rect.width))
+      latestRatio = Number(next.toFixed(3))
+      setLeftRatio(latestRatio)
+    }
+
+    const onUp = () => {
+      setResizingCols(false)
+      void saveSettings({ ...settings, twoDayLeftRatio: latestRatio })
+    }
+
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    return () => {
+      document.body.style.cursor = ''
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+  }, [resizingCols])
 
   const hourHeight = DENSITY_PX[settings.timelineDensity] || 60
   const totalHeight = hourHeight * 24
@@ -388,60 +424,90 @@ export function Timeline24h() {
     setInlineEdit(null)
   }
 
+  const leftPct = twoDayMode ? leftRatio * 100 : 100
+  const rightPct = twoDayMode ? (1 - leftRatio) * 100 : 0
+
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 relative">
-      {/* Sticky Day Column Headers in 2-Day Mode (or Plan Split Sub-Header) */}
+      {/* Sticky Day Column Headers in 2-Day Mode (mirrored 4:6 resizable split) */}
       {(twoDayMode || showPlan) && (
         <div
-          className="shrink-0 pl-[70px] pr-5 py-2 border-b grid gap-3"
+          className="shrink-0 pl-[70px] pr-5 py-2 border-b flex items-stretch"
           style={{
-            gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`,
             borderColor: 'var(--border-hairline)',
             backgroundColor: 'var(--bg-canvas)'
           }}
         >
-          {columns.map(({ date, record }) => {
+          {columns.map(({ date, record }, colIndex) => {
             const isToday = date === todayKey
             const isFocused = date === selectedDate
             const totalMin = record.traces.reduce(
               (acc, t) => acc + Math.max(0, getEffectiveEndMin(t, isToday, nowMin) - t.startMin),
               0
             )
-            return (
-              <div key={date} className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!isFocused) void selectDate(date)
-                  }}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer text-left"
-                  style={{
-                    backgroundColor: isFocused ? 'var(--bg-surface)' : 'transparent',
-                    borderColor: isFocused ? 'var(--border-strong)' : 'transparent'
-                  }}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="text-[11px] uppercase tracking-[0.08em] font-medium"
-                      style={{ color: isToday ? 'var(--accent-meridian)' : 'var(--ink-tertiary)' }}
-                    >
-                      {isToday ? 'Today' : formatWeekdayShort(date)}
-                    </span>
-                    <span className="font-serif-editorial text-[17px] text-[var(--ink-primary)] truncate">
-                      {formatShortDate(date)}
-                    </span>
-                  </div>
-                  <span className="font-mono-horology text-[11px] text-[var(--ink-secondary)] shrink-0">
-                    {totalMin > 0 ? formatDuration(totalMin) : 'Quiet'}
-                  </span>
-                </button>
+            const widthStyle = twoDayMode
+              ? { width: `calc(${colIndex === 0 ? leftPct : rightPct}% - 5px)` }
+              : { width: '100%' }
 
-                {showPlan && (
-                  <div className="grid grid-cols-[36%_64%] px-2 text-[10px] font-mono-horology uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
-                    <span>Plan</span>
-                    <span className="pl-2">Actual Trace</span>
+            return (
+              <div key={date} className="contents">
+                {colIndex === 1 && (
+                  <div
+                    onPointerDown={(e) => {
+                      e.preventDefault()
+                      setResizingCols(true)
+                    }}
+                    onDoubleClick={() => {
+                      setLeftRatio(0.4)
+                      void saveSettings({ ...settings, twoDayLeftRatio: 0.4 })
+                    }}
+                    title="Drag to resize columns · Double-click to reset 4:6 ratio"
+                    className="w-[10px] shrink-0 cursor-col-resize flex items-center justify-center group"
+                  >
+                    <div
+                      className="w-[2px] h-5 rounded-full transition-colors"
+                      style={{
+                        backgroundColor: resizingCols ? 'var(--accent-meridian)' : 'var(--border-hairline)'
+                      }}
+                    />
                   </div>
                 )}
+
+                <div className="space-y-1 shrink-0 min-w-0" style={widthStyle}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isFocused) void selectDate(date)
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer text-left"
+                    style={{
+                      backgroundColor: isFocused ? 'var(--bg-surface)' : 'transparent',
+                      borderColor: isFocused ? 'var(--border-strong)' : 'transparent'
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="text-[11px] uppercase tracking-[0.08em] font-medium shrink-0"
+                        style={{ color: isToday ? 'var(--accent-meridian)' : 'var(--ink-tertiary)' }}
+                      >
+                        {isToday ? 'Today' : formatWeekdayShort(date)}
+                      </span>
+                      <span className="font-serif-editorial text-[17px] text-[var(--ink-primary)] truncate">
+                        {formatShortDate(date)}
+                      </span>
+                    </div>
+                    <span className="font-mono-horology text-[11px] text-[var(--ink-secondary)] shrink-0 ml-1.5">
+                      {totalMin > 0 ? formatDuration(totalMin) : 'Quiet'}
+                    </span>
+                  </button>
+
+                  {showPlan && (
+                    <div className="grid grid-cols-[36%_64%] px-2 text-[10px] font-mono-horology uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
+                      <span>Plan</span>
+                      <span className="pl-2">Actual Trace</span>
+                    </div>
+                  )}
+                </div>
               </div>
             )
           })}
@@ -477,12 +543,9 @@ export function Timeline24h() {
             )}
           </div>
 
-          {/* 1 or 2 Side-by-Side Interactive Day Columns */}
-          <div
-            className="flex-1 grid gap-3"
-            style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}
-          >
-            {columns.map(({ date, record }) => {
+          {/* 1 or 2 Side-by-Side Resizable Interactive Day Columns (Default 4:6) */}
+          <div ref={columnsWrapRef} className="flex-1 flex min-w-0">
+            {columns.map(({ date, record }, colIndex) => {
               const isToday = date === todayKey
               const isFocused = date === selectedDate
               const positioned = layoutTraces(record.traces, isToday, nowMin)
@@ -506,18 +569,45 @@ export function Timeline24h() {
                 })
               }
 
+              const colWidthStyle = twoDayMode
+                ? { width: `calc(${colIndex === 0 ? leftPct : rightPct}% - 5px)` }
+                : { width: '100%' }
+
               return (
-                <div
-                  key={date}
-                  ref={(el) => {
-                    colRefs.current[date] = el
-                  }}
-                  className="relative rounded-xl border flex overflow-hidden"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: isFocused && twoDayMode ? 'var(--border-strong)' : 'var(--border-hairline)'
-                  }}
-                >
+                <div key={date} className="contents">
+                  {colIndex === 1 && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.preventDefault()
+                        setResizingCols(true)
+                      }}
+                      onDoubleClick={() => {
+                        setLeftRatio(0.4)
+                        void saveSettings({ ...settings, twoDayLeftRatio: 0.4 })
+                      }}
+                      title="Drag to resize Yesterday / Today split · Double-click to reset 4:6"
+                      className="w-[10px] shrink-0 cursor-col-resize flex items-center justify-center group"
+                    >
+                      <div
+                        className="w-[2px] h-full rounded-full transition-colors group-hover:bg-[var(--accent-meridian)]"
+                        style={{
+                          backgroundColor: resizingCols ? 'var(--accent-meridian)' : 'transparent'
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div
+                    ref={(el) => {
+                      colRefs.current[date] = el
+                    }}
+                    className="relative rounded-xl border flex overflow-hidden shrink-0 min-w-0"
+                    style={{
+                      ...colWidthStyle,
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: isFocused && twoDayMode ? 'var(--border-strong)' : 'var(--border-hairline)'
+                    }}
+                  >
                   {/* Hour & Half-Hour Horizontal Hairlines across full column */}
                   {Array.from({ length: 24 }, (_, hour) => (
                     <div
@@ -927,6 +1017,7 @@ export function Timeline24h() {
                       </div>
                     )}
                   </div>
+                </div>
                 </div>
               )
             })}

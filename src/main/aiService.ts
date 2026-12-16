@@ -6,8 +6,11 @@ import type {
   AIReviewResult,
   AITestResult,
   Category,
+  CuratedSpark,
   DayRecord,
-  HorizonGoal
+  HorizonGoal,
+  MonthlyReviewResult,
+  WeeklyReviewResult
 } from '@shared/types'
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -21,9 +24,10 @@ Analyze the user's recorded days and return valid JSON with this exact shape:
   "encouragement": "One quiet, sincere sentence noticing genuine steadiness or suggesting a gentle next step."
 }`
 
-const ASK_SYSTEM_PROMPT = `You are a calm, perceptive companion inside Daymark, a local-first hourly life archive.
-Answer the user's question based strictly on their recorded traces, headlines, reflections, and circadian patterns.
-Respond warmly, clearly, and concisely in plain prose or short bullet points. Never scold or lecture; always ground observations in real hours from the archive. Match the language of the user's question (English or Chinese).`
+const ASK_SYSTEM_PROMPT = `You are a cultured, perceptive, deeply humane journal companion inside Daymark, a personal hourly life archive.
+Never give dry mechanical timesheet recaps ("You slept 7h and studied 4h")—the user already sees their charts.
+Instead, read between the lines of their traces, field notes, transitions, and headlines. Notice hidden energy shifts, quiet wins, emotional texture, and psychological patterns. When fitting, weave in a brief relevant story, book/essay recommendation, or fresh perspective.
+Respond warmly, clearly, and cleanly in Markdown (short headings, bold accents, quotes). Match the language of the user's question (English or Chinese).`
 
 export function resolveChatCompletionsUrl(rawEndpoint: string, fallbackBase: string): string {
   const cleaned = (rawEndpoint || fallbackBase).trim().replace(/\/+$/, '')
@@ -345,6 +349,227 @@ export async function generateHeadlineWithAI(
   const sys = `You craft a single quiet, mature, evocative English journal headline (5 to 11 words, no quotes, no trailing period) summarizing a person's recorded day in Daymark. Warm, grounded, literary, never cliché.`
   const raw = await callProviderChat(config, sys, context, false, fetchImpl)
   return raw.trim().replace(/^["'“”]+|["'“”]+$/g, '').replace(/\.$/, '').slice(0, 120)
+}
+
+function sanitizeSparks(raw: unknown): CuratedSpark[] {
+  if (!Array.isArray(raw)) return []
+  const validKinds = new Set(['story', 'essay', 'book', 'quote', 'idea'])
+  const out: CuratedSpark[] = []
+  for (const item of raw.slice(0, 4)) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as Record<string, unknown>
+    const title = typeof rec.title === 'string' ? rec.title.trim() : ''
+    const body = typeof rec.body === 'string' ? rec.body.trim() : ''
+    if (!title || !body) continue
+    const kind =
+      typeof rec.kind === 'string' && validKinds.has(rec.kind)
+        ? (rec.kind as CuratedSpark['kind'])
+        : 'idea'
+    const url =
+      typeof rec.url === 'string' && /^https?:\/\//i.test(rec.url.trim())
+        ? rec.url.trim()
+        : undefined
+    out.push({
+      kind,
+      title,
+      authorOrSource: typeof rec.authorOrSource === 'string' ? rec.authorOrSource.trim() : undefined,
+      body,
+      url
+    })
+  }
+  return out
+}
+
+export async function synthesizeWeeklyReviewWithAI(
+  config: AIReviewConfig,
+  days: DayRecord[],
+  categories: Category[],
+  goals: HorizonGoal[],
+  periodKey: string,
+  periodLabel: string,
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<WeeklyReviewResult> {
+  const context = buildArchiveContext(days, categories, periodLabel)
+  const stats = computeReviewAnalytics(days, categories)
+  const goalList = goals.map((g) => `- ${g.title} (${g.targetHours}h/${g.period})`).join('\n')
+
+  const sys = `You are Daymark's Weekly Editorial Companion — blending Stoic self-compassion (focusing on what is within one's control), Energy Auditing (what truly charged vs. drained the spirit), and cultured literary curation.
+
+CRITICAL STYLE RULES:
+1. NEVER write boring, robotic timesheet recaps like "You slept 48 hours and did Craft for 12 hours." The user already has charts for numbers.
+2. Read BETWEEN the lines: look at transitions, specific topics in their titles/notes (e.g., engineering, ROS2, reading, evening walks), headlines, and timing rhythms.
+3. Speak with mature warmth, subtle literary beauty, and quiet encouragement — especially helpful when someone is rebuilding steadiness and climbing out of a low ebb.
+4. Provide 2-3 genuinely fascinating, tailored "Curated Sparks" inspired by what this person actually experienced this week: e.g., a crisp true story/historical anecdote (how a scientist, writer, or craftsman worked through a slow season), a relevant essay/book/talk recommendation, or a timeless philosophical lens.
+5. For URLs in sparks: ONLY include a URL if it is a famous, stable, real URL you are 100% certain exists (e.g., https://paulgraham.com/..., https://www.themarginalian.org/, https://aeon.co/, https://en.wikipedia.org/wiki/..., https://docs.ros.org/). Never invent fake URLs—simply omit "url" when uncertain.
+
+Return ONLY valid JSON with this exact shape:
+{
+  "themeTitle": "Evocative 3-6 word editorial title for this week",
+  "narrative": "2-3 rich, perceptive Markdown paragraphs capturing the lived texture, turning points, and subtle momentum of the week.",
+  "energyChargers": [
+    "Specific moment, transition, or habit from their logs that visibly restored clarity or vitality",
+    "Second genuine charger observed from their real week"
+  ],
+  "gentleRelease": [
+    "One friction point, over-expectation, or mental drain they have permission to soften or let go of next week",
+    "Optional second gentle boundary"
+  ],
+  "nextWeekExperiment": "One concrete, inviting, low-friction 15-minute experiment for next week grounded in their real circadian peak.",
+  "closingQuote": "One luminous, original or classic closing sentence to carry into Monday.",
+  "sparks": [
+    {
+      "kind": "story | essay | book | quote | idea",
+      "title": "Compelling title",
+      "authorOrSource": "Author, book, or publication",
+      "body": "2-4 captivating sentences telling the miniature story or explaining why this exact piece resonates with their week.",
+      "url": "Optional real canonical https:// link"
+    }
+  ]
+}`
+
+  const userPrompt = `${context}\n\nCircadian Peak Window: ${stats.peakEnergyWindow || 'Emerging'}\nActive Horizons:\n${goalList || 'None'}`
+  const raw = await callProviderChat(config, sys, userPrompt, true, fetchImpl)
+  const match = raw.match(/\{[\s\S]*\}/)
+  const nowIso = new Date().toISOString()
+
+  if (match) {
+    try {
+      const p = JSON.parse(match[0]) as Partial<WeeklyReviewResult>
+      return {
+        kind: 'weekly',
+        periodKey,
+        periodLabel,
+        generatedAt: nowIso,
+        themeTitle: typeof p.themeTitle === 'string' && p.themeTitle.trim() ? p.themeTitle.trim() : `Week of ${periodLabel}`,
+        narrative: typeof p.narrative === 'string' ? p.narrative.trim() : raw.trim(),
+        energyChargers: Array.isArray(p.energyChargers)
+          ? p.energyChargers.filter((x): x is string => typeof x === 'string').slice(0, 4)
+          : [],
+        gentleRelease: Array.isArray(p.gentleRelease)
+          ? p.gentleRelease.filter((x): x is string => typeof x === 'string').slice(0, 3)
+          : [],
+        nextWeekExperiment:
+          typeof p.nextWeekExperiment === 'string'
+            ? p.nextWeekExperiment.trim()
+            : 'Protect one quiet 30-minute morning window before opening feeds.',
+        closingQuote:
+          typeof p.closingQuote === 'string'
+            ? p.closingQuote.trim()
+            : 'Steadiness is rarely dramatic; it looks like returning one quiet hour at a time.',
+        sparks: sanitizeSparks(p.sparks)
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  return {
+    kind: 'weekly',
+    periodKey,
+    periodLabel,
+    generatedAt: nowIso,
+    themeTitle: `Week of ${periodLabel}`,
+    narrative: raw.trim(),
+    energyChargers: [],
+    gentleRelease: [],
+    nextWeekExperiment: '',
+    closingQuote: 'Every recorded hour is quiet evidence of showing up.',
+    sparks: []
+  }
+}
+
+export async function synthesizeMonthlyReviewWithAI(
+  config: AIReviewConfig,
+  days: DayRecord[],
+  categories: Category[],
+  goals: HorizonGoal[],
+  periodKey: string,
+  periodLabel: string,
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<MonthlyReviewResult> {
+  const context = buildArchiveContext(days, categories, periodLabel)
+  const stats = computeReviewAnalytics(days, categories)
+  const goalList = goals.map((g) => `- ${g.title} (${g.targetHours}h/${g.period})`).join('\n')
+
+  const sys = `You are Daymark's Monthly Monograph Editor — inspired by YearCompass (closing a chapter with grace, contrasting highs and lows, choosing what to carry forward and what to release) and Stoic perspective.
+
+CRITICAL STYLE RULES:
+1. NEVER write dull statistics dumps ("You logged 120 hours across 14 days"). Focus on meaning, inner arc, hidden resilience, and lived scenes from their actual headlines, notes, and hours.
+2. Write like a cherished monthly letter from a wise, observant friend who actually read your month with care.
+3. Include 2-3 inspiring, culturally rich "Curated Sparks" tailored to their real interests and season of life (e.g., a memorable true story of an artist/scientist/thinker, a book or long-form essay recommendation, or a vivid mental model). Only include real, canonical https:// URLs you are 100% certain of, otherwise omit "url".
+
+Return ONLY valid JSON with this exact shape:
+{
+  "monthTheme": "A resonant 2-5 word chapter title for this month (e.g. 'Learning to Begin Gently')",
+  "letterMarkdown": "A deeply human, literary 3-4 paragraph editorial letter in Markdown (with subtle subheadings or bold phrases) addressing the user directly about the arc of their month.",
+  "highLowContrast": "2-3 insightful sentences applying YearCompass's Contrast Technique: comparing the month's brightest texture against its heaviest fog, and pointing out the quiet structural lever that made the difference.",
+  "keepForward": [
+    "Quiet anchor or habit worth keeping into next month",
+    "Second keep",
+    "Third keep"
+  ],
+  "leaveBehind": [
+    "One unnecessary weight, guilt loop, or drain to leave in this month",
+    "Second goodbye"
+  ],
+  "closingQuote": "One timeless closing line to seal the chapter.",
+  "sparks": [
+    {
+      "kind": "story | essay | book | quote | idea",
+      "title": "Title of story, essay, book, or idea",
+      "authorOrSource": "Author or publication",
+      "body": "2-4 rich, inspiring sentences sharing the story or explaining why it belongs in this chapter of their life.",
+      "url": "Optional real canonical https:// link"
+    }
+  ]
+}`
+
+  const userPrompt = `${context}\n\nActive Days: ${stats.activeDays} · Peak Window: ${stats.peakEnergyWindow || 'Varied'}\nHorizons:\n${goalList || 'None'}`
+  const raw = await callProviderChat(config, sys, userPrompt, true, fetchImpl)
+  const match = raw.match(/\{[\s\S]*\}/)
+  const nowIso = new Date().toISOString()
+
+  if (match) {
+    try {
+      const p = JSON.parse(match[0]) as Partial<MonthlyReviewResult>
+      return {
+        kind: 'monthly',
+        periodKey,
+        periodLabel,
+        generatedAt: nowIso,
+        monthTheme: typeof p.monthTheme === 'string' && p.monthTheme.trim() ? p.monthTheme.trim() : periodLabel,
+        letterMarkdown: typeof p.letterMarkdown === 'string' ? p.letterMarkdown.trim() : raw.trim(),
+        highLowContrast: typeof p.highLowContrast === 'string' ? p.highLowContrast.trim() : '',
+        keepForward: Array.isArray(p.keepForward)
+          ? p.keepForward.filter((x): x is string => typeof x === 'string').slice(0, 4)
+          : [],
+        leaveBehind: Array.isArray(p.leaveBehind)
+          ? p.leaveBehind.filter((x): x is string => typeof x === 'string').slice(0, 4)
+          : [],
+        closingQuote:
+          typeof p.closingQuote === 'string'
+            ? p.closingQuote.trim()
+            : 'Close this chapter gently; the light returns by small degrees.',
+        sparks: sanitizeSparks(p.sparks)
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  return {
+    kind: 'monthly',
+    periodKey,
+    periodLabel,
+    generatedAt: nowIso,
+    monthTheme: periodLabel,
+    letterMarkdown: raw.trim(),
+    highLowContrast: '',
+    keepForward: [],
+    leaveBehind: [],
+    closingQuote: 'Close this chapter gently; the light returns by small degrees.',
+    sparks: []
+  }
 }
 
 export async function generateMonthlyLetterWithAI(

@@ -17,7 +17,9 @@ import type {
   HorizonGoal,
   MediaAttachment,
   MediaGalleryItem,
-  SearchHit
+  MonthlyReviewResult,
+  SearchHit,
+  WeeklyReviewResult
 } from '@shared/types'
 
 export class VaultService {
@@ -47,11 +49,16 @@ export class VaultService {
     return join(this.vaultPath, 'exports')
   }
 
+  private get reviewsDir(): string {
+    return join(this.vaultPath, 'reviews')
+  }
+
   async ensureVaultStructure(): Promise<void> {
     await fs.mkdir(this.configDir, { recursive: true })
     await fs.mkdir(this.daysDir, { recursive: true })
     await fs.mkdir(this.mediaDir, { recursive: true })
     await fs.mkdir(this.exportsDir, { recursive: true })
+    await fs.mkdir(this.reviewsDir, { recursive: true })
 
     const catFile = join(this.configDir, 'categories.json')
     const setFile = join(this.configDir, 'settings.json')
@@ -437,6 +444,52 @@ export class VaultService {
       }
     }
     return items
+  }
+
+  async listJournalDays(): Promise<DayRecord[]> {
+    const dates = await this.listDates()
+    const loaded = await Promise.all([...dates].reverse().map((d) => this.loadDay(d)))
+    return loaded.filter(
+      (d) => d.reflection.trim().length > 0 || d.headline.trim().length > 0 || d.traces.length > 0
+    )
+  }
+
+  private safeReviewKey(key: string): string {
+    return key.replace(/[^a-zA-Z0-9_-]/g, '')
+  }
+
+  async saveWeeklyReview(review: WeeklyReviewResult): Promise<WeeklyReviewResult> {
+    await this.ensureVaultStructure()
+    const file = join(this.reviewsDir, `weekly-${this.safeReviewKey(review.periodKey)}.json`)
+    await this.writeJsonAtomic(file, review)
+    return review
+  }
+
+  async loadWeeklyReview(periodKey: string): Promise<WeeklyReviewResult | null> {
+    const file = join(this.reviewsDir, `weekly-${this.safeReviewKey(periodKey)}.json`)
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      return JSON.parse(raw) as WeeklyReviewResult
+    } catch {
+      return null
+    }
+  }
+
+  async saveMonthlyReview(review: MonthlyReviewResult): Promise<MonthlyReviewResult> {
+    await this.ensureVaultStructure()
+    const file = join(this.reviewsDir, `monthly-${this.safeReviewKey(review.periodKey)}.json`)
+    await this.writeJsonAtomic(file, review)
+    return review
+  }
+
+  async loadMonthlyReview(periodKey: string): Promise<MonthlyReviewResult | null> {
+    const file = join(this.reviewsDir, `monthly-${this.safeReviewKey(periodKey)}.json`)
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      return JSON.parse(raw) as MonthlyReviewResult
+    } catch {
+      return null
+    }
   }
 
   async searchVault(query: string): Promise<SearchHit[]> {

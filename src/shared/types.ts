@@ -83,7 +83,9 @@ export interface HorizonGoal {
   subtitle?: string
   targetHours: number
   period: HorizonPeriod
-  categoryIds: string[]
+  categoryIds: string[] // Fallback if subCategoryIds is empty
+  subCategoryIds?: string[] // Preferred precise sub-category bindings (e.g. craft-build, mind-read)
+  keywords?: string[] // Optional keyword filter (e.g. ["ROS2", "Navigation"])
   color: string
   createdAt: string
 }
@@ -123,6 +125,8 @@ export interface AppSettings {
   snapMinutes: 5 | 15 | 30
   timelineDensity: TimelineDensity
   todayColumns: 1 | 2
+  twoDayLeftRatio: number // 0.24..0.68, default 0.40 (4:6 Previous:Today)
+  rightPaneWidth: number // 270..520px, default 340
   showPlanTrack: boolean
   nudgeIntervalMin: 0 | 60 | 120
   launchAtLogin: boolean
@@ -163,6 +167,42 @@ export interface SearchHit {
   endMin?: number
   categoryId?: string
   snippet: string
+}
+
+export interface CuratedSpark {
+  kind: 'story' | 'essay' | 'book' | 'quote' | 'idea'
+  title: string
+  authorOrSource?: string
+  body: string
+  url?: string
+}
+
+export interface WeeklyReviewResult {
+  kind: 'weekly'
+  periodKey: string // e.g. 2026-12-14_2026-12-20
+  periodLabel: string
+  generatedAt: string
+  themeTitle: string
+  narrative: string
+  energyChargers: string[]
+  gentleRelease: string[]
+  nextWeekExperiment: string
+  closingQuote: string
+  sparks: CuratedSpark[]
+}
+
+export interface MonthlyReviewResult {
+  kind: 'monthly'
+  periodKey: string // e.g. 2026-12
+  periodLabel: string
+  generatedAt: string
+  monthTheme: string
+  letterMarkdown: string
+  highLowContrast: string
+  keepForward: string[]
+  leaveBehind: string[]
+  closingQuote: string
+  sparks: CuratedSpark[]
 }
 
 export interface AIReviewResult {
@@ -230,6 +270,19 @@ export interface DaymarkAPI {
 
   // Opt-in AI Review & DeepSeek tools
   generateAIReflection: (days: DayRecord[], rangeLabel: string) => Promise<AIReviewResult>
+  generateWeeklyReviewAI: (
+    days: DayRecord[],
+    periodKey: string,
+    periodLabel: string
+  ) => Promise<WeeklyReviewResult>
+  generateMonthlyReviewAI: (
+    days: DayRecord[],
+    periodKey: string,
+    periodLabel: string
+  ) => Promise<MonthlyReviewResult>
+  loadSavedWeeklyReview: (periodKey: string) => Promise<WeeklyReviewResult | null>
+  loadSavedMonthlyReview: (periodKey: string) => Promise<MonthlyReviewResult | null>
+  listJournalDays: () => Promise<DayRecord[]>
   generateMonthlyLetterAI: (days: DayRecord[], monthLabel: string) => Promise<string>
   planMyDayAI: (
     date: string,
