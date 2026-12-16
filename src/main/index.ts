@@ -1,15 +1,25 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, shell, Tray } from 'electron'
 import { existsSync, watch, type FSWatcher } from 'fs'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
-import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
+import { DEFAULT_ANCHORS, DEFAULT_CATEGORIES, DEFAULT_GOALS, DEFAULT_SETTINGS } from '@shared/defaults'
 import { applyStreamSwitch, closeOngoingTraces, parseStreamInput } from '@shared/streamParser'
 import { getNowMinutes, toDateKey } from '@shared/time'
-import type { AppBootstrap, AppSettings, Category, DayRecord, ExportRequest } from '@shared/types'
+import type {
+  AppBootstrap,
+  AppSettings,
+  Category,
+  DailyAnchor,
+  DayRecord,
+  ExportRequest,
+  HorizonGoal
+} from '@shared/types'
 import {
   askArchiveWithAI,
   generateHeadlineWithAI,
+  generateMonthlyLetterWithAI,
   parseNaturalLogWithAI,
+  planMyDayWithAI,
   synthesizeAIReflection,
   testAIConnection
 } from './aiService'
@@ -37,7 +47,40 @@ let cachedSettings: AppSettings = DEFAULT_SETTINGS
 let isQuitting = false
 let vaultWatchers: FSWatcher[] = []
 let externalWatchTimer: ReturnType<typeof setTimeout> | null = null
+let nudgeTimer: ReturnType<typeof setInterval> | null = null
 let suppressExternalWatchUntil = 0
+
+function configureNudgeScheduler(intervalMin: number): void {
+  if (nudgeTimer) {
+    clearInterval(nudgeTimer)
+    nudgeTimer = null
+  }
+  if (!intervalMin || intervalMin <= 0) return
+  nudgeTimer = setInterval(() => {
+    if (!vaultService || !Notification.isSupported()) return
+    const n = new Notification({
+      title: 'Daymark · Quiet Check-in',
+      body: 'What shaped the last hour? Click to mark a trace.',
+      silent: true
+    })
+    n.on('click', () => {
+      toggleQuickTraceWindow()
+    })
+    n.show()
+  }, intervalMin * 60 * 1000)
+}
+
+function applyLoginItemSetting(launchAtLogin: boolean): void {
+  if (!app.isPackaged) return
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: launchAtLogin,
+      args: ['--hidden']
+    })
+  } catch (err) {
+    console.warn('Could not update login item settings:', err)
+  }
+}
 
 const electronFetch = (input: string, init?: RequestInit): Promise<Response> =>
   net.fetch(input, init)
@@ -142,7 +185,9 @@ function createMainWindow(): BrowserWindow {
   })
 
   win.once('ready-to-show', () => {
-    win.show()
+    if (!process.argv.includes('--hidden')) {
+      win.show()
+    }
   })
 
   win.on('close', (e) => {
@@ -299,12 +344,18 @@ async function getBootstrapPayload(): Promise<AppBootstrap> {
       defaultVaultPath,
       hasExistingData: false,
       categories: DEFAULT_CATEGORIES,
+      anchors: DEFAULT_ANCHORS,
+      goals: DEFAULT_GOALS,
+      hasCalendarIcs: false,
       settings: DEFAULT_SETTINGS,
       availableDates: []
     }
   }
-  const [categories, settings, availableDates] = await Promise.all([
+  const [categories, anchors, goals, hasCalendarIcs, settings, availableDates] = await Promise.all([
     vaultService.loadCategories(),
+    vaultService.loadAnchors(),
+    vaultService.loadGoals(),
+    vaultService.hasCalendarIcs(),
     vaultService.loadSettings(),
     vaultService.listDates()
   ])
@@ -314,6 +365,9 @@ async function getBootstrapPayload(): Promise<AppBootstrap> {
     defaultVaultPath,
     hasExistingData: availableDates.length > 0,
     categories,
+    anchors,
+    goals,
+    hasCalendarIcs,
     settings,
     availableDates
   }
@@ -427,8 +481,59 @@ function registerIpcHandlers(): void {
     const saved = await vaultService.saveSettings(settings)
     cachedSettings = saved
     registerHotkey(saved.globalHotkey)
+    configureNudgeScheduler(saved.nudgeIntervalMin)
+    applyLoginItemSetting(saved.launchAtLogin)
     broadcastVaultChanged()
     return saved
+  })
+
+  ipcMain.handle('daymark:save-anchors', async (_e, anchors: DailyAnchor[]) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    markInternalWrite()
+    const saved = await vaultService.saveAnchors(anchors)
+    broadcastVaultChanged()
+    return saved
+  })
+
+  ipcMain.handle('daymark:save-goals', async (_e, goals: HorizonGoal[]) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    markInternalWrite()
+    const saved = await vaultService.saveGoals(goals)
+    broadcastVaultChanged()
+    return saved
+  })
+
+  ipcMain.handle('daymark:import-ics-calendar', async () => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const win = mainWindow || BrowserWindow.getFocusedWindow()
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Import Local Calendar (.ics)',
+      properties: ['openFile'],
+      filters: [{ name: 'iCalendar Files', extensions: ['ics'] }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || res.filePaths.length === 0) return null
+    markInternalWrite()
+    const imported = await vaultService.importIcsFile(res.filePaths[0])
+    broadcastVaultChanged()
+    return imported
+  })
+
+  ipcMain.handle('daymark:clear-ics-calendar', async () => {
+    if (!vaultService) return
+    markInternalWrite()
+    await vaultService.clearIcsCalendar()
+    broadcastVaultChanged()
+  })
+
+  ipcMain.handle('daymark:load-calendar-events', async (_e, startDate: string, endDate: string) => {
+    if (!vaultService) return []
+    return vaultService.loadCalendarEvents(startDate, endDate)
+  })
+
+  ipcMain.handle('daymark:list-all-media', async () => {
+    if (!vaultService) return []
+    return vaultService.listAllMedia()
   })
 
   ipcMain.handle('daymark:pick-and-attach-media', async (_e, date: string, traceId: string) => {
@@ -469,7 +574,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle('daymark:export-archive', async (_e, req: ExportRequest) => {
     if (!vaultService) throw new Error('Vault not initialized')
     const res = await vaultService.exportArchive(req)
-    shell.showItemInFolder(res.filePath)
+    if (req.format === 'monograph') {
+      await shell.openPath(res.filePath)
+    } else {
+      shell.showItemInFolder(res.filePath)
+    }
     return res
   })
 
@@ -481,6 +590,36 @@ function registerIpcHandlers(): void {
     ])
     return synthesizeAIReflection(settings.ai, days, categories, rangeLabel, electronFetch)
   })
+
+  ipcMain.handle('daymark:generate-monthly-letter-ai', async (_e, days: DayRecord[], monthLabel: string) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const [settings, categories, goals] = await Promise.all([
+      vaultService.loadSettings(),
+      vaultService.loadCategories(),
+      vaultService.loadGoals()
+    ])
+    return generateMonthlyLetterWithAI(settings.ai, days, categories, goals, monthLabel, electronFetch)
+  })
+
+  ipcMain.handle(
+    'daymark:plan-my-day-ai',
+    async (_e, date: string, intentions: string, recentDays: DayRecord[], existingDay: DayRecord) => {
+      if (!vaultService) throw new Error('Vault not initialized')
+      const [settings, categories] = await Promise.all([
+        vaultService.loadSettings(),
+        vaultService.loadCategories()
+      ])
+      return planMyDayWithAI(
+        settings.ai,
+        date,
+        intentions,
+        recentDays,
+        existingDay,
+        categories,
+        electronFetch
+      )
+    }
+  )
 
   ipcMain.handle(
     'daymark:ask-archive-ai',
@@ -567,6 +706,7 @@ if (!gotSingleLock) {
     mainWindow = createMainWindow()
     quickTraceWindow = createQuickTraceWindow()
     registerHotkey(cachedSettings.globalHotkey)
+    configureNudgeScheduler(cachedSettings.nudgeIntervalMin)
 
     if (process.argv.includes('--smoke-test')) {
       let rendererErrors = 0
@@ -599,6 +739,7 @@ if (!gotSingleLock) {
   app.on('before-quit', () => {
     isQuitting = true
     stopVaultWatchers()
+    if (nudgeTimer) clearInterval(nudgeTimer)
     globalShortcut.unregisterAll()
   })
 

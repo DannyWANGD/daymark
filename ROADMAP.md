@@ -84,3 +84,29 @@
 - [x] Switch AI networking to Electron `net.fetch` (respects Windows system proxy/VPN) with smart endpoint normalization & clear network diagnostics
 - [x] Add real-time `fs.watch` listener on `days/` and `config/` so external AI agents (e.g., Antigravity) editing local JSON files live-sync into the open Daymark window
 - [x] Elevate AI & Daily Reflection into a flagship full-width **Reflection Studio** at top of `Review` with custom **EditorialMarkdown** rendering, numbered pattern cards, Read/Edit Daily Journal toggle, prominent `Today` `AI Reflect` / `AI Title` / `AI Backfill` actions
+
+---
+
+## v1.1 — Living Rhythm, Horizons & Open Local Ecosystem
+
+### Phase 7 — Two-Day Canvas, Optional Plan Track & Effortless Ergonomics
+- [x] Upgrade `Today` to a **2-Day Side-by-Side 24-Hour Canvas** (default `Yesterday | Today`, toggleable `1d / 2d`, step smoothly to `Today | Tomorrow`)
+- [x] Add optional **`Plan vs. Actual` Split Track (`S`)** with ghost planned blocks and 1-click promote-to-actual
+- [x] Add **Hover Gap Quick-Fill** (`+ Mark gap`), **Magnetic Edge Snapping**, **Inline Double-Click Title Edit**, and **Block Right-Click Context Menu**
+- [x] Add **Daily Anchors** (`config/anchors.json`) with 1-click stamp popover in `Today`
+- [x] Add optional **Gentle Hourly Nudge** Windows notifications, **Launch silently at login**, and in-app **`Ctrl+P` Command Palette**
+- [x] Commit & push Phase 7 milestone to GitHub
+
+### Phase 8 — Horizons Goals, Gentle AI Scheduling, 30-Day Trendline & `.ics` Overlay
+- [x] Build **`Horizons`** view (`config/goals.json`): weekly/monthly/annual hour targets linked to categories with calm progress bars & sparklines
+- [x] Add **DeepSeek `Plan My Day`** gentle energy-aware scheduler placing blocks into real circadian peak windows
+- [x] Add **30-Day Momentum & 7-Day Moving Average Trendline** inside `Review`
+- [x] Add local **`.ics` Calendar Overlay** (`config/calendar.ics`) rendering subtle reference events on the 24h rail
+- [x] Commit & push Phase 8 milestone to GitHub
+
+### Phase 9 — Memory Gallery, Monthly Letter, Printable Monograph & Local MCP Server
+- [x] Build **`Chronicle` Memory Gallery** (visual filmstrip of local attached hourly photos) and real **On This Day / Echoes** retrospective
+- [x] Add **Monthly AI Growth Letter** inside `Review → Reflection Studio`
+- [x] Add **Printable Annual Monograph Export** (self-contained editorial HTML ready for `Print → Save as PDF`)
+- [x] Build local stdio **`daymark-mcp`** server (`mcp/daymark-mcp.mjs`) exposing structured calendar/review tools with live UI sync
+- [x] Write Vitest coverage for all v1.1 features, verify live smoke test, package **Daymark v1.1.0**, check off `ROADMAP.md`, and push to GitHub

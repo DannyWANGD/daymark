@@ -1,6 +1,6 @@
 {
   "name": "daymark",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Daymark — Local-first hourly life archive. Quiet markers of a life in motion.",
   "main": "./out/main/index.js",
   "author": "Daymark",
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "icons": "node scripts/generate-icons.mjs",
+    "mcp": "node mcp/daymark-mcp.mjs",
     "package:dir": "electron-vite build && electron-builder --win dir",
     "package:win": "electron-vite build && electron-builder --win portable"
   },

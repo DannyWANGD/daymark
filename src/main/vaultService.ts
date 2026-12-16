@@ -1,16 +1,22 @@
 import { promises as fs } from 'fs'
 import { basename, extname, join, normalize, relative, resolve } from 'path'
-import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '@shared/defaults'
+import { DEFAULT_ANCHORS, DEFAULT_CATEGORIES, DEFAULT_GOALS, DEFAULT_SETTINGS } from '@shared/defaults'
 import { exportDaysToCsv, exportDaysToMarkdown } from '@shared/exporter'
+import { parseIcsCalendar } from '@shared/icsParser'
+import { exportDaysToMonographHtml } from '@shared/monographExporter'
 import { generateSampleArchive } from '@shared/sampleSeed'
 import { createId, toDateKey } from '@shared/time'
 import type {
   AppSettings,
+  CalendarOverlayEvent,
   Category,
+  DailyAnchor,
   DayRecord,
   ExportRequest,
   ExportResult,
+  HorizonGoal,
   MediaAttachment,
+  MediaGalleryItem,
   SearchHit
 } from '@shared/types'
 
@@ -49,6 +55,8 @@ export class VaultService {
 
     const catFile = join(this.configDir, 'categories.json')
     const setFile = join(this.configDir, 'settings.json')
+    const ancFile = join(this.configDir, 'anchors.json')
+    const goalFile = join(this.configDir, 'goals.json')
 
     try {
       await fs.access(catFile)
@@ -60,6 +68,18 @@ export class VaultService {
       await fs.access(setFile)
     } catch {
       await this.writeJsonAtomic(setFile, DEFAULT_SETTINGS)
+    }
+
+    try {
+      await fs.access(ancFile)
+    } catch {
+      await this.writeJsonAtomic(ancFile, DEFAULT_ANCHORS)
+    }
+
+    try {
+      await fs.access(goalFile)
+    } catch {
+      await this.writeJsonAtomic(goalFile, DEFAULT_GOALS)
     }
   }
 
@@ -124,6 +144,81 @@ export class VaultService {
     return settings
   }
 
+  async loadAnchors(): Promise<DailyAnchor[]> {
+    const file = join(this.configDir, 'anchors.json')
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed as DailyAnchor[]
+      return DEFAULT_ANCHORS
+    } catch {
+      return DEFAULT_ANCHORS
+    }
+  }
+
+  async saveAnchors(anchors: DailyAnchor[]): Promise<DailyAnchor[]> {
+    await this.ensureVaultStructure()
+    await this.writeJsonAtomic(join(this.configDir, 'anchors.json'), anchors)
+    return anchors
+  }
+
+  async loadGoals(): Promise<HorizonGoal[]> {
+    const file = join(this.configDir, 'goals.json')
+    try {
+      const raw = await fs.readFile(file, 'utf8')
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed as HorizonGoal[]
+      return DEFAULT_GOALS
+    } catch {
+      return DEFAULT_GOALS
+    }
+  }
+
+  async saveGoals(goals: HorizonGoal[]): Promise<HorizonGoal[]> {
+    await this.ensureVaultStructure()
+    await this.writeJsonAtomic(join(this.configDir, 'goals.json'), goals)
+    return goals
+  }
+
+  private get icsFilePath(): string {
+    return join(this.configDir, 'calendar.ics')
+  }
+
+  async hasCalendarIcs(): Promise<boolean> {
+    try {
+      await fs.access(this.icsFilePath)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async importIcsFile(sourcePath: string): Promise<{ count: number; fileName: string }> {
+    await this.ensureVaultStructure()
+    const raw = await fs.readFile(sourcePath, 'utf8')
+    const events = parseIcsCalendar(raw)
+    await fs.writeFile(this.icsFilePath, raw, 'utf8')
+    return { count: events.length, fileName: basename(sourcePath) }
+  }
+
+  async clearIcsCalendar(): Promise<void> {
+    try {
+      await fs.unlink(this.icsFilePath)
+    } catch {
+      // ignore
+    }
+  }
+
+  async loadCalendarEvents(startDate: string, endDate: string): Promise<CalendarOverlayEvent[]> {
+    try {
+      const raw = await fs.readFile(this.icsFilePath, 'utf8')
+      const all = parseIcsCalendar(raw)
+      return all.filter((e) => e.date >= startDate && e.date <= endDate)
+    } catch {
+      return []
+    }
+  }
+
   createEmptyDay(date: string): DayRecord {
     return {
       schemaVersion: 1,
@@ -131,7 +226,8 @@ export class VaultService {
       headline: '',
       reflection: '',
       updatedAt: new Date().toISOString(),
-      traces: []
+      traces: [],
+      plans: []
     }
   }
 
@@ -153,6 +249,9 @@ export class VaultService {
                 attachments: Array.isArray(t.attachments) ? t.attachments : []
               }))
               .sort((a, b) => a.startMin - b.startMin)
+          : [],
+        plans: Array.isArray(parsed.plans)
+          ? [...parsed.plans].sort((a, b) => a.startMin - b.startMin)
           : []
       }
     } catch {
@@ -172,7 +271,10 @@ export class VaultService {
           ...t,
           attachments: Array.isArray(t.attachments) ? t.attachments : []
         }))
-        .sort((a, b) => a.startMin - b.startMin)
+        .sort((a, b) => a.startMin - b.startMin),
+      ...(day.plans && day.plans.length > 0
+        ? { plans: [...day.plans].sort((a, b) => a.startMin - b.startMin) }
+        : { plans: [] })
     }
     await this.writeJsonAtomic(this.dayFilePath(cleaned.date), cleaned)
     return cleaned
@@ -314,6 +416,29 @@ export class VaultService {
     }
   }
 
+  async listAllMedia(): Promise<MediaGalleryItem[]> {
+    const dates = await this.listDates()
+    const items: MediaGalleryItem[] = []
+    for (const date of [...dates].reverse()) {
+      const day = await this.loadDay(date)
+      for (const trace of [...day.traces].reverse()) {
+        for (const attachment of trace.attachments) {
+          items.push({
+            attachment,
+            date: day.date,
+            headline: day.headline,
+            traceId: trace.id,
+            traceTitle: trace.title,
+            startMin: trace.startMin,
+            endMin: trace.endMin,
+            categoryId: trace.categoryId
+          })
+        }
+      }
+    }
+    return items
+  }
+
   async searchVault(query: string): Promise<SearchHit[]> {
     const q = query.trim().toLowerCase()
     if (!q) return []
@@ -386,14 +511,16 @@ export class VaultService {
     const days = await Promise.all(selectedDates.map((d) => this.loadDay(d)))
     const traceCount = days.reduce((acc, d) => acc + d.traces.length, 0)
 
-    const ext = req.format === 'markdown' ? 'md' : 'csv'
+    const ext = req.format === 'markdown' ? 'md' : req.format === 'csv' ? 'csv' : 'html'
     const fileName = `daymark-${label}.${ext}`
     const filePath = join(this.exportsDir, fileName)
 
     const content =
       req.format === 'markdown'
         ? exportDaysToMarkdown(days, categories, `Daymark Archive — ${label}`)
-        : exportDaysToCsv(days, categories)
+        : req.format === 'csv'
+          ? exportDaysToCsv(days, categories)
+          : exportDaysToMonographHtml(days, categories, `Daymark Monograph — ${label}`)
 
     const tmpPath = `${filePath}.${Date.now()}.tmp`
     await fs.writeFile(tmpPath, content, 'utf8')

@@ -1,4 +1,4 @@
-import type { AppSettings, Category } from './types'
+import type { AppSettings, Category, DailyAnchor, HorizonGoal } from './types'
 
 export const MINERAL_PALETTE: { name: string; hex: string }[] = [
   { name: 'Slate Blue', hex: '#4F6D8A' },
@@ -102,12 +102,79 @@ export const DEFAULT_CATEGORIES: Category[] = [
   }
 ]
 
+export const DEFAULT_ANCHORS: DailyAnchor[] = [
+  {
+    id: 'anc_sleep',
+    startMin: 0,
+    endMin: 450, // 00:00 - 07:30
+    title: 'Sleep',
+    categoryId: 'vitality',
+    subCategoryId: 'vitality-sleep',
+    enabled: true
+  },
+  {
+    id: 'anc_lunch',
+    startMin: 720,
+    endMin: 780, // 12:00 - 13:00
+    title: 'Lunch & unhurried break',
+    categoryId: 'vitality',
+    subCategoryId: 'vitality-meals',
+    enabled: true
+  },
+  {
+    id: 'anc_walk',
+    startMin: 1080,
+    endMin: 1125, // 18:00 - 18:45
+    title: 'Evening walk',
+    categoryId: 'vitality',
+    subCategoryId: 'vitality-move',
+    enabled: true
+  }
+]
+
+export const DEFAULT_GOALS: HorizonGoal[] = [
+  {
+    id: 'goal_craft',
+    title: 'Steady Craft Practice',
+    subtitle: 'Deep engineering, writing, or creative focus without rushing',
+    targetHours: 18,
+    period: 'week',
+    categoryIds: ['craft'],
+    color: '#4F6D8A',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'goal_vitality',
+    title: 'Movement & Restoration',
+    subtitle: 'Walks, exercise, and protecting unhurried rest',
+    targetHours: 6,
+    period: 'week',
+    categoryIds: ['vitality'],
+    color: '#5C7C66',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'goal_mind',
+    title: 'Year of Reading & Reflection',
+    subtitle: 'Books, essays, and thoughtful study across the year',
+    targetHours: 120,
+    period: 'year',
+    categoryIds: ['mind'],
+    color: '#7C6482',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  }
+]
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'alabaster',
   fontPreset: 'editorial',
   globalHotkey: 'Alt+Shift+Space',
   snapMinutes: 15,
   timelineDensity: 'balanced',
+  todayColumns: 2,
+  showPlanTrack: false,
+  nudgeIntervalMin: 0,
+  launchAtLogin: false,
   closeToTray: true,
   ai: {
     enabled: false,

@@ -1,4 +1,4 @@
-import { BookOpen, Check, Edit3, MessageSquareText, RefreshCw, Send, Sparkles } from 'lucide-react'
+import { BookOpen, Check, Edit3, Feather, MessageSquareText, RefreshCw, Send, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { computeReviewAnalytics, type EnergyCurvePoint } from '@shared/analytics'
 import { addDays, formatDuration, formatEditorialDate, formatShortDate, toDateKey } from '@shared/time'
@@ -8,7 +8,7 @@ import { CategoryIcon } from './CategoryIcon'
 import { EditorialMarkdown } from './EditorialMarkdown'
 
 type ReviewRange = 'day' | 'week' | 'month' | 'year'
-type StudioTab = 'journal' | 'synthesis' | 'ask'
+type StudioTab = 'journal' | 'synthesis' | 'ask' | 'letter'
 
 interface QATurn {
   id: number
@@ -69,6 +69,26 @@ export function ReviewView() {
   const [askInput, setAskInput] = useState('')
   const [qaHistory, setQaHistory] = useState<QATurn[]>([])
   const [askLoading, setAskLoading] = useState(false)
+  const [monthlyLetter, setMonthlyLetter] = useState<string | null>(null)
+  const [letterLoading, setLetterLoading] = useState(false)
+  const [trendDays, setTrendDays] = useState<DayRecord[]>([])
+
+  useEffect(() => {
+    let active = true
+    void window.daymark
+      .loadDaysRange(addDays(selectedDate, -29), selectedDate)
+      .then((loaded) => {
+        if (active) setTrendDays(loaded)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedDate, revision])
+
+  const trendAnalytics = useMemo(
+    () => computeReviewAnalytics(trendDays, categories, toDateKey()),
+    [trendDays, categories]
+  )
 
   useEffect(() => {
     const existing = day?.reflection || ''
@@ -134,6 +154,26 @@ export function ReviewView() {
       setAiError(err instanceof Error ? err.message : 'Unable to reach AI provider.')
     } finally {
       setAskLoading(false)
+    }
+  }
+
+  const handleGenerateLetter = async () => {
+    setStudioTab('letter')
+    setLetterLoading(true)
+    setAiError(null)
+    try {
+      const monthPrefix = selectedDate.slice(0, 7)
+      const monthDays = await window.daymark.loadDaysRange(`${monthPrefix}-01`, `${monthPrefix}-31`)
+      const label = new Date(`${monthPrefix}-15T12:00:00`).toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric'
+      })
+      const text = await window.daymark.generateMonthlyLetterAI(monthDays, label)
+      setMonthlyLetter(text)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Unable to compose monthly letter.')
+    } finally {
+      setLetterLoading(false)
     }
   }
 
@@ -269,6 +309,7 @@ export function ReviewView() {
                   [
                     { id: 'synthesis', label: 'AI Reflection', icon: Sparkles },
                     { id: 'ask', label: 'Ask Archive', icon: MessageSquareText },
+                    { id: 'letter', label: 'Monthly Letter', icon: Feather },
                     { id: 'journal', label: 'Daily Journal', icon: BookOpen }
                   ] as const
                 ).map((t) => {
@@ -569,7 +610,84 @@ export function ReviewView() {
               </div>
             )}
 
-            {/* TAB 3: DAILY JOURNAL REFLECTION (READ / EDIT MODE) */}
+            {/* TAB 3: MONTHLY AI GROWTH LETTER */}
+            {studioTab === 'letter' && (
+              <div className="space-y-5">
+                {!settings.ai.enabled ? (
+                  <div className="py-4 space-y-3">
+                    <p className="text-[13.5px] text-[var(--ink-secondary)]">
+                      Enable DeepSeek, Ollama, or your BYOK provider in Settings to receive an intimate editorial growth letter reflecting on your month.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('settings')}
+                      className="px-4 py-2 rounded-xl text-xs font-medium cursor-pointer"
+                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+                    >
+                      Configure AI in Settings
+                    </button>
+                  </div>
+                ) : letterLoading ? (
+                  <div className="py-10 flex flex-col items-center justify-center text-center space-y-3">
+                    <RefreshCw size={20} className="animate-spin" style={{ color: 'var(--accent-meridian)' }} />
+                    <p className="font-italic-editorial text-[20px] text-[var(--ink-primary)]">
+                      Composing your monthly letter…
+                    </p>
+                  </div>
+                ) : monthlyLetter ? (
+                  <div className="space-y-5">
+                    <div
+                      className="p-6 sm:p-7 rounded-2xl border max-w-[780px]"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-hairline)'
+                      }}
+                    >
+                      <EditorialMarkdown content={monthlyLetter} />
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => void saveTextToDailyReflection(monthlyLetter)}
+                        className="px-4 py-2 rounded-xl border text-xs font-medium hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        style={{ borderColor: 'var(--border-strong)' }}
+                      >
+                        Save into {selectedDate} Journal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleGenerateLetter()}
+                        className="px-3.5 py-2 rounded-xl text-xs text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                      >
+                        Rewrite Letter
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-5 flex flex-wrap items-center justify-between gap-5">
+                    <div className="max-w-[620px] space-y-1.5">
+                      <h3 className="font-serif-editorial text-[24px] leading-snug text-[var(--ink-primary)]">
+                        A quiet letter from {selectedDate.slice(0, 7)}.
+                      </h3>
+                      <p className="text-[13px] leading-relaxed text-[var(--ink-secondary)]">
+                        Reads this month’s headlines, recorded hours, and Horizons progress to compose a personal growth letter noticing steady progress you might overlook day to day.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateLetter()}
+                      className="flex items-center gap-2 px-5 py-3 rounded-xl text-[13px] font-medium cursor-pointer"
+                      style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+                    >
+                      <Feather size={14} />
+                      <span>Write Monthly Letter</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 4: DAILY JOURNAL REFLECTION (READ / EDIT MODE) */}
             {studioTab === 'journal' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -820,6 +938,137 @@ export function ReviewView() {
             </svg>
           </div>
         </div>
+
+        {/* ─── 3.5 30-DAY MOMENTUM & 7-DAY MOVING AVERAGE TRENDLINE ──────── */}
+        {trendAnalytics.momentumTrend.length >= 2 && (() => {
+          const pts = trendAnalytics.momentumTrend
+          const maxM = Math.max(360, ...pts.map((p) => p.totalMinutes))
+          const tw = 680
+          const th = 164
+          const pl = 42
+          const pr = 16
+          const ptTop = 16
+          const pb = 26
+          const pw = tw - pl - pr
+          const ph = th - ptTop - pb
+          const stepX = pw / Math.max(1, pts.length - 1)
+
+          const avgTotalPts = pts.map((p, idx) => ({
+            x: pl + idx * stepX,
+            y: ptTop + ph - (p.movingAvgTotal / maxM) * ph
+          }))
+          const avgFocusPts = pts.map((p, idx) => ({
+            x: pl + idx * stepX,
+            y: ptTop + ph - (p.movingAvgFocus / maxM) * ph
+          }))
+
+          return (
+            <div
+              className="p-5 rounded-2xl border space-y-3"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-hairline)',
+                boxShadow: 'var(--shadow-subtle)'
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif-editorial text-[21px] leading-none text-[var(--ink-primary)]">
+                    30-Day Momentum & 7-Day Moving Average
+                  </h2>
+                  <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+                    Daily logged volume with smooth 7-day rolling averages for total steadiness and deep focus.
+                  </p>
+                </div>
+                <div className="flex items-center gap-4 text-[11px] font-mono-horology text-[var(--ink-secondary)]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-3 h-[2px] rounded-full" style={{ backgroundColor: 'var(--accent-meridian)' }} />
+                    7d Avg Total
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-3 h-[2px] rounded-full" style={{ backgroundColor: '#4F6D8A' }} />
+                    7d Avg Focus
+                  </span>
+                </div>
+              </div>
+
+              <svg viewBox={`0 0 ${tw} ${th}`} className="w-full h-auto max-h-[180px]">
+                {[0, 0.5, 1].map((frac) => {
+                  const y = ptTop + ph - frac * ph
+                  return (
+                    <g key={frac}>
+                      <line x1={pl} y1={y} x2={tw - pr} y2={y} stroke="var(--border-hairline)" strokeWidth="1" />
+                      <text
+                        x={pl - 8}
+                        y={y + 3}
+                        textAnchor="end"
+                        fontSize="9.5"
+                        fill="var(--ink-tertiary)"
+                        fontFamily="IBM Plex Mono, monospace"
+                      >
+                        {`${Math.round((maxM * frac) / 60)}h`}
+                      </text>
+                    </g>
+                  )
+                })}
+
+                {/* Daily translucent bars */}
+                {pts.map((p, idx) => {
+                  const x = pl + idx * stepX
+                  const barW = Math.max(4, Math.min(14, stepX * 0.55))
+                  const h = (p.totalMinutes / maxM) * ph
+                  return (
+                    <rect
+                      key={p.date}
+                      x={x - barW / 2}
+                      y={ptTop + ph - h}
+                      width={barW}
+                      height={Math.max(1.5, h)}
+                      rx="2"
+                      fill="var(--bg-muted)"
+                      opacity="0.7"
+                    >
+                      <title>{`${p.date}: ${formatDuration(p.totalMinutes)} total · ${formatDuration(p.focusMinutes)} focus`}</title>
+                    </rect>
+                  )
+                })}
+
+                {/* 7-day rolling focus line */}
+                <path
+                  d={buildSmoothPath(avgFocusPts)}
+                  fill="none"
+                  stroke="#4F6D8A"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+
+                {/* 7-day rolling total steadiness line */}
+                <path
+                  d={buildSmoothPath(avgTotalPts)}
+                  fill="none"
+                  stroke="var(--accent-meridian)"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                />
+
+                {/* Start & End date captions */}
+                <text x={pl} y={th - 6} fontSize="9.5" fill="var(--ink-tertiary)" fontFamily="IBM Plex Mono, monospace">
+                  {pts[0].date.slice(5)}
+                </text>
+                <text
+                  x={tw - pr}
+                  y={th - 6}
+                  textAnchor="end"
+                  fontSize="9.5"
+                  fill="var(--ink-tertiary)"
+                  fontFamily="IBM Plex Mono, monospace"
+                >
+                  {pts[pts.length - 1].date.slice(5)}
+                </text>
+              </svg>
+            </div>
+          )
+        })()}
 
         {/* ─── 4. TIME BY CATEGORY & DAILY RHYTHM ─────────────────────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

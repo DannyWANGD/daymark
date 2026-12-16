@@ -1,3 +1,4 @@
+import { computeReviewAnalytics } from '@shared/analytics'
 import { clampMinute, formatDuration, formatMin, parseTimeStr } from '@shared/time'
 import type {
   AIParsedTraceDraft,
@@ -5,7 +6,8 @@ import type {
   AIReviewResult,
   AITestResult,
   Category,
-  DayRecord
+  DayRecord,
+  HorizonGoal
 } from '@shared/types'
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
@@ -343,6 +345,96 @@ export async function generateHeadlineWithAI(
   const sys = `You craft a single quiet, mature, evocative English journal headline (5 to 11 words, no quotes, no trailing period) summarizing a person's recorded day in Daymark. Warm, grounded, literary, never cliché.`
   const raw = await callProviderChat(config, sys, context, false, fetchImpl)
   return raw.trim().replace(/^["'“”]+|["'“”]+$/g, '').replace(/\.$/, '').slice(0, 120)
+}
+
+export async function generateMonthlyLetterWithAI(
+  config: AIReviewConfig,
+  days: DayRecord[],
+  categories: Category[],
+  goals: HorizonGoal[],
+  monthLabel: string,
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<string> {
+  const context = buildArchiveContext(days, categories, monthLabel)
+  const stats = computeReviewAnalytics(days, categories)
+  const goalSummary = goals.map((g) => `- ${g.title} (target ${g.targetHours}h/${g.period})`).join('\n')
+  const sys = `You are writing an intimate, calm, beautifully composed editorial "Letter from ${monthLabel}" inside Daymark.
+Write in clean Markdown (with a gentle heading, 3-4 flowing paragraphs, a short bulleted list of concrete quiet milestones, and a closing blockquote).
+Ground every observation in real hours and headlines from the archive. Never preach or shame; celebrate steadiness, recovery, and quiet growth.`
+  const prompt = `${context}\n\nSummary Metrics:\n- Total Recorded: ${formatDuration(stats.totalMinutes)} across ${stats.activeDays} days\n- Peak Energy Window: ${stats.peakEnergyWindow || 'Varied'}\n\nActive Horizons:\n${goalSummary || 'None set'}`
+  const raw = await callProviderChat(config, sys, prompt, false, fetchImpl)
+  return raw.trim()
+}
+
+export async function planMyDayWithAI(
+  config: AIReviewConfig,
+  date: string,
+  intentions: string,
+  recentDays: DayRecord[],
+  existingDay: DayRecord,
+  categories: Category[],
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<AIParsedTraceDraft[]> {
+  const stats = computeReviewAnalytics(recentDays, categories)
+  const catList = categories.map((c) => `- id: "${c.id}", name: "${c.name}", energy: ${c.energy}`).join('\n')
+  const existingLines = [
+    ...existingDay.traces.map((t) => `${formatMin(t.startMin)}-${formatMin(t.endMin)} ${t.title}`),
+    ...(existingDay.plans || []).map((p) => `${formatMin(p.startMin)}-${formatMin(p.endMin)} [Planned] ${p.title}`)
+  ].join('\n')
+
+  const sys = `You are Daymark's gentle circadian day-planner for ${date}.
+Place the user's intentions into realistic, breathable time blocks aligned with their real energy rhythm:
+- Peak Focus Window from recent weeks: ${stats.peakEnergyWindow || '09:00 – 11:30'}
+- Put demanding craft/study tasks during high-focus windows; leave short 15-30m breathing breaks between deep blocks; put lighter admin or restorative walks in lower-energy afternoon slots.
+- Respect any already occupied time blocks listed below.
+
+Available category IDs:
+${catList}
+
+Return ONLY valid JSON:
+{
+  "plans": [
+    {
+      "start": "HH:MM",
+      "end": "HH:MM",
+      "title": "Clean English block title",
+      "categoryId": "<one of the category IDs>",
+      "note": "Brief gentle intention"
+    }
+  ]
+}`
+
+  const userPrompt = `Already scheduled or logged on ${date}:\n${existingLines || 'None'}\n\nWhat I hope to do:\n${intentions.trim()}`
+  const raw = await callProviderChat(config, sys, userPrompt, true, fetchImpl)
+  const match = raw.match(/\{[\s\S]*\}/)
+  if (!match) return []
+
+  try {
+    const parsed = JSON.parse(match[0]) as {
+      plans?: Array<{ start?: string; end?: string; title?: string; categoryId?: string; note?: string }>
+      traces?: Array<{ start?: string; end?: string; title?: string; categoryId?: string; note?: string }>
+    }
+    const items = parsed.plans || parsed.traces || []
+    const validCatIds = new Set(categories.map((c) => c.id))
+    const fallbackCat = categories[0]?.id || 'craft'
+    const results: AIParsedTraceDraft[] = []
+
+    for (const item of items) {
+      const s = item.start ? parseTimeStr(item.start) : null
+      const e = item.end ? parseTimeStr(item.end) : null
+      if (s === null || e === null || e <= s) continue
+      results.push({
+        startMin: clampMinute(s, 1435),
+        endMin: clampMinute(e, 1440),
+        title: (item.title || 'Planned block').trim(),
+        categoryId: item.categoryId && validCatIds.has(item.categoryId) ? item.categoryId : fallbackCat,
+        note: item.note?.trim() || ''
+      })
+    }
+    return results.sort((a, b) => a.startMin - b.startMin)
+  } catch {
+    return []
+  }
 }
 
 export async function testAIConnection(

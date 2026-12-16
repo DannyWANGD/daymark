@@ -1,16 +1,17 @@
-import { Activity, Clock, FolderOpen, Grid3X3, Layers, Settings } from 'lucide-react'
+import { Activity, Clock, FolderOpen, Grid3X3, Layers, Search, Settings, Target } from 'lucide-react'
 import { useDaymarkStore, type NavView } from '@renderer/store/useDaymarkStore'
 
 const NAV_ITEMS: { id: NavView; label: string; hint: string; icon: typeof Clock }[] = [
   { id: 'today', label: 'Today', hint: '1', icon: Clock },
   { id: 'chronicle', label: 'Chronicle', hint: '2', icon: Grid3X3 },
   { id: 'review', label: 'Review', hint: '3', icon: Activity },
-  { id: 'pillars', label: 'Categories', hint: '4', icon: Layers },
-  { id: 'settings', label: 'Settings', hint: '5', icon: Settings }
+  { id: 'horizons', label: 'Horizons', hint: '4', icon: Target },
+  { id: 'pillars', label: 'Categories', hint: '5', icon: Layers },
+  { id: 'settings', label: 'Settings', hint: '6', icon: Settings }
 ]
 
 export function Sidebar() {
-  const { activeView, setActiveView, vaultPath, availableDates } = useDaymarkStore()
+  const { activeView, setActiveView, setCommandPaletteOpen, vaultPath, availableDates } = useDaymarkStore()
 
   const vaultFolderName = vaultPath ? vaultPath.split(/[\\/]/).filter(Boolean).pop() || 'Vault' : 'No Vault'
 
@@ -22,7 +23,24 @@ export function Sidebar() {
         borderColor: 'var(--border-hairline)'
       }}
     >
-      <div className="space-y-6">
+      <div className="space-y-4">
+        {/* Quiet Command Palette Trigger */}
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(true)}
+          className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl border text-xs transition-colors hover:bg-[var(--bg-subtle)] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-hairline)'
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <Search size={13} />
+            <span>Jump or search…</span>
+          </span>
+          <span className="font-mono-horology text-[10px] opacity-75">Ctrl+P</span>
+        </button>
+
         <nav className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon

@@ -32,7 +32,7 @@ export interface MediaAttachment {
 export interface TraceEntry {
   id: string
   startMin: number // 0..1439
-  endMin: number // 1..1440 (for ongoing entries, represents last known end or startMin+15)
+  endMin: number // 1..1440
   isOngoing?: boolean
   title: string
   categoryId: string
@@ -40,9 +40,19 @@ export interface TraceEntry {
   note?: string
   energyOverride?: EnergyLevel | null
   attachments: MediaAttachment[]
-  source: 'timeline' | 'stream' | 'quick-trace'
+  source: 'timeline' | 'stream' | 'quick-trace' | 'anchor' | 'plan' | 'ics'
   createdAt: string
   updatedAt: string
+}
+
+export interface PlanBlock {
+  id: string
+  startMin: number
+  endMin: number
+  title: string
+  categoryId: string
+  note?: string
+  completed?: boolean
 }
 
 export interface DayRecord {
@@ -52,6 +62,50 @@ export interface DayRecord {
   reflection: string
   updatedAt: string
   traces: TraceEntry[]
+  plans?: PlanBlock[]
+}
+
+export interface DailyAnchor {
+  id: string
+  startMin: number
+  endMin: number
+  title: string
+  categoryId: string
+  subCategoryId?: string | null
+  enabled: boolean
+}
+
+export type HorizonPeriod = 'week' | 'month' | 'year'
+
+export interface HorizonGoal {
+  id: string
+  title: string
+  subtitle?: string
+  targetHours: number
+  period: HorizonPeriod
+  categoryIds: string[]
+  color: string
+  createdAt: string
+}
+
+export interface CalendarOverlayEvent {
+  id: string
+  date: string // YYYY-MM-DD
+  startMin: number
+  endMin: number
+  title: string
+  location?: string
+}
+
+export interface MediaGalleryItem {
+  attachment: MediaAttachment
+  date: string
+  headline: string
+  traceId: string
+  traceTitle: string
+  startMin: number
+  endMin: number
+  categoryId: string
 }
 
 export interface AIReviewConfig {
@@ -68,6 +122,10 @@ export interface AppSettings {
   globalHotkey: string
   snapMinutes: 5 | 15 | 30
   timelineDensity: TimelineDensity
+  todayColumns: 1 | 2
+  showPlanTrack: boolean
+  nudgeIntervalMin: 0 | 60 | 120
+  launchAtLogin: boolean
   closeToTray: boolean
   ai: AIReviewConfig
 }
@@ -77,6 +135,9 @@ export interface AppBootstrap {
   defaultVaultPath: string
   hasExistingData: boolean
   categories: Category[]
+  anchors: DailyAnchor[]
+  goals: HorizonGoal[]
+  hasCalendarIcs: boolean
   settings: AppSettings
   availableDates: string[]
 }
@@ -84,7 +145,7 @@ export interface AppBootstrap {
 export interface ExportRequest {
   scope: 'day' | 'month' | 'year' | 'all'
   value?: string // YYYY-MM-DD | YYYY-MM | YYYY
-  format: 'markdown' | 'csv'
+  format: 'markdown' | 'csv' | 'monograph'
 }
 
 export interface ExportResult {
@@ -139,15 +200,20 @@ export interface DaymarkAPI {
   saveDay: (day: DayRecord) => Promise<DayRecord>
   listDates: () => Promise<string[]>
 
-  // Quick Trace Stream submission (works from both main window and floating spotlight)
+  // Quick Trace Stream submission
   submitQuickTrace: (input: string, fallbackCategoryId?: string) => Promise<DayRecord>
   stopOngoingTrace: () => Promise<DayRecord>
 
-  // Config
+  // Config, Anchors, Horizons & ICS
   saveCategories: (categories: Category[]) => Promise<Category[]>
   saveSettings: (settings: AppSettings) => Promise<AppSettings>
+  saveAnchors: (anchors: DailyAnchor[]) => Promise<DailyAnchor[]>
+  saveGoals: (goals: HorizonGoal[]) => Promise<HorizonGoal[]>
+  importIcsCalendar: () => Promise<{ count: number; fileName: string } | null>
+  clearIcsCalendar: () => Promise<void>
+  loadCalendarEvents: (startDate: string, endDate: string) => Promise<CalendarOverlayEvent[]>
 
-  // Media attachments
+  // Media attachments & Gallery
   pickAndAttachMedia: (date: string, traceId: string) => Promise<MediaAttachment[]>
   savePastedImage: (
     date: string,
@@ -156,6 +222,7 @@ export interface DaymarkAPI {
     ext?: string
   ) => Promise<MediaAttachment>
   deleteAttachment: (relPath: string) => Promise<void>
+  listAllMedia: () => Promise<MediaGalleryItem[]>
 
   // Search & Export
   searchVault: (query: string) => Promise<SearchHit[]>
@@ -163,6 +230,13 @@ export interface DaymarkAPI {
 
   // Opt-in AI Review & DeepSeek tools
   generateAIReflection: (days: DayRecord[], rangeLabel: string) => Promise<AIReviewResult>
+  generateMonthlyLetterAI: (days: DayRecord[], monthLabel: string) => Promise<string>
+  planMyDayAI: (
+    date: string,
+    intentions: string,
+    recentDays: DayRecord[],
+    existingDay: DayRecord
+  ) => Promise<AIParsedTraceDraft[]>
   askArchiveAI: (days: DayRecord[], rangeLabel: string, question: string) => Promise<string>
   parseNaturalLogAI: (text: string, date: string) => Promise<AIParsedTraceDraft[]>
   generateHeadlineAI: (day: DayRecord) => Promise<string>

@@ -1,4 +1,4 @@
-import { Calendar, ChevronLeft, ChevronRight, Search, Sparkles } from 'lucide-react'
+import { Calendar, Camera, ChevronLeft, ChevronRight, History, Search, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   addDays,
@@ -12,11 +12,11 @@ import {
   hexToRgba,
   toDateKey
 } from '@shared/time'
-import type { Category, DayRecord, SearchHit, TraceEntry } from '@shared/types'
+import type { Category, DayRecord, MediaGalleryItem, SearchHit, TraceEntry } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { CategoryIcon } from './CategoryIcon'
 
-type ChronicleTab = 'mosaic' | 'week' | 'search'
+type ChronicleTab = 'mosaic' | 'week' | 'gallery' | 'search'
 
 interface MosaicHoverInfo {
   date: string
@@ -40,10 +40,13 @@ export function ChronicleView() {
   const [spotlightCatId, setSpotlightCatId] = useState<string | null>(null)
   const [hoverInfo, setHoverInfo] = useState<MosaicHoverInfo | null>(null)
 
-  // Archive search state
+  // Archive search & gallery state
   const [query, setQuery] = useState('')
   const [searchHits, setSearchHits] = useState<SearchHit[]>([])
   const [searching, setSearching] = useState(false)
+  const [galleryItems, setGalleryItems] = useState<MediaGalleryItem[]>([])
+  const [lightboxItem, setLightboxItem] = useState<MediaGalleryItem | null>(null)
+  const [echoDays, setEchoDays] = useState<{ label: string; record: DayRecord }[]>([])
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -74,6 +77,39 @@ export function ChronicleView() {
       active = false
     }
   }, [weekDates[0], weekDates[6], revision])
+
+  // Load Media Gallery items when gallery tab active
+  useEffect(() => {
+    if (tab !== 'gallery') return
+    let active = true
+    void window.daymark.listAllMedia().then((items) => {
+      if (active) setGalleryItems(items)
+    })
+    return () => {
+      active = false
+    }
+  }, [tab, revision])
+
+  // Load real "On This Day / Echoes" (1 week ago, 1 month ago, 1 year ago)
+  useEffect(() => {
+    if (tab !== 'search') return
+    let active = true
+    const targets = [
+      { label: 'One Week Ago', date: addDays(todayKey, -7) },
+      { label: 'One Month Ago', date: addDays(todayKey, -30) },
+      { label: 'One Year Ago', date: `${Number(todayKey.slice(0, 4)) - 1}${todayKey.slice(4)}` }
+    ]
+    void Promise.all(targets.map(async (t) => ({ label: t.label, record: await window.daymark.loadDay(t.date) }))).then(
+      (results) => {
+        if (active) {
+          setEchoDays(results.filter((r) => r.record.traces.length > 0 || r.record.headline.trim()))
+        }
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [tab, todayKey, revision])
 
   // Debounced full-text vault search
   useEffect(() => {
@@ -325,7 +361,8 @@ export function ChronicleView() {
             [
               { id: 'mosaic', label: '365 × 24h Mosaic' },
               { id: 'week', label: 'Week Tapestry' },
-              { id: 'search', label: 'Archive Search' }
+              { id: 'gallery', label: 'Memory Gallery' },
+              { id: 'search', label: 'Search & Echoes' }
             ] as { id: ChronicleTab; label: string }[]
           ).map((item) => {
             const active = tab === item.id
@@ -634,6 +671,107 @@ export function ChronicleView() {
           </div>
         )}
 
+        {tab === 'gallery' && (
+          <div className="space-y-4 pb-8">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+                <Camera size={14} style={{ color: 'var(--accent-meridian)' }} />
+                <span>
+                  {galleryItems.length} visual {galleryItems.length === 1 ? 'trace' : 'traces'} stored locally inside{' '}
+                  <span className="font-mono-horology">media/</span>
+                </span>
+              </div>
+            </div>
+
+            {galleryItems.length === 0 ? (
+              <div
+                className="rounded-2xl border py-16 px-6 text-center space-y-2"
+                style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+              >
+                <Camera size={24} className="mx-auto text-[var(--ink-tertiary)]" strokeWidth={1.5} />
+                <h2 className="font-serif-editorial text-[22px] text-[var(--ink-primary)]">
+                  Your visual filmstrip is waiting
+                </h2>
+                <p className="text-xs text-[var(--ink-secondary)] max-w-[380px] mx-auto leading-relaxed">
+                  Click any trace on Today and press <span className="font-mono-horology">Ctrl+V</span> to paste a screenshot or attach a photo. Every visual memory will collect here chronologically.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {galleryItems.map((item) => {
+                  const cat = catMap.get(item.categoryId)
+                  const src = `daymark-media://vault/${item.attachment.relPath}`
+                  return (
+                    <article
+                      key={`${item.date}-${item.attachment.id}`}
+                      className="rounded-2xl border overflow-hidden group flex flex-col"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-hairline)',
+                        boxShadow: 'var(--shadow-subtle)'
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setLightboxItem(item)}
+                        className="aspect-[16/10] w-full overflow-hidden bg-[var(--bg-subtle)] cursor-zoom-in"
+                      >
+                        <img
+                          src={src}
+                          alt={item.traceTitle}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void selectDate(item.date, true)}
+                        className="p-3.5 text-left space-y-1 hover:bg-[var(--bg-elevated)] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2 font-mono-horology text-[10.5px] text-[var(--ink-tertiary)]">
+                          <span>{item.date}</span>
+                          <span>
+                            {formatMin(item.startMin)}–{formatMin(item.endMin)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: cat?.color || '#4F6D8A' }}
+                          />
+                          <span className="text-[13px] font-medium text-[var(--ink-primary)] truncate">
+                            {item.traceTitle}
+                          </span>
+                        </div>
+                        {item.headline && (
+                          <p className="font-italic-editorial text-[14px] text-[var(--ink-secondary)] truncate">
+                            {item.headline}
+                          </p>
+                        )}
+                      </button>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+
+            {lightboxItem && (
+              <div
+                onClick={() => setLightboxItem(null)}
+                className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex flex-col items-center justify-center p-8 gap-3 cursor-zoom-out"
+              >
+                <img
+                  src={`daymark-media://vault/${lightboxItem.attachment.relPath}`}
+                  alt={lightboxItem.traceTitle}
+                  className="max-w-full max-h-[82vh] rounded-xl shadow-2xl object-contain"
+                />
+                <div className="text-center text-xs text-white/85">
+                  <span className="font-mono-horology">{lightboxItem.date}</span> · {lightboxItem.traceTitle}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {tab === 'search' && (
           <div className="max-w-[780px] space-y-5">
             <div
@@ -717,11 +855,50 @@ export function ChronicleView() {
                 )}
               </div>
             ) : (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-[var(--ink-tertiary)]">
-                  <Sparkles size={13} style={{ color: 'var(--accent-meridian)' }} />
-                  <span>Recent Marked Days ({year})</span>
-                </div>
+              <div className="space-y-6">
+                {echoDays.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
+                      <History size={13} style={{ color: 'var(--accent-meridian)' }} />
+                      <span>On This Day & Echoes</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {echoDays.map(({ label, record }) => {
+                        const mins = record.traces.reduce((a, t) => a + Math.max(0, t.endMin - t.startMin), 0)
+                        return (
+                          <button
+                            key={record.date}
+                            type="button"
+                            onClick={() => void selectDate(record.date, true)}
+                            className="p-4 rounded-2xl border text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer space-y-1.5"
+                            style={{
+                              backgroundColor: 'var(--bg-surface)',
+                              borderColor: 'var(--border-hairline)',
+                              boxShadow: 'var(--shadow-subtle)'
+                            }}
+                          >
+                            <div className="flex items-center justify-between font-mono-horology text-[10.5px]">
+                              <span style={{ color: 'var(--accent-meridian)' }}>{label}</span>
+                              <span className="text-[var(--ink-tertiary)]">{record.date}</span>
+                            </div>
+                            <div className="font-italic-editorial text-[17px] text-[var(--ink-primary)] line-clamp-1">
+                              {record.headline || `${record.traces.length} traces recorded`}
+                            </div>
+                            <div className="text-[11px] text-[var(--ink-secondary)]">
+                              {formatDuration(mins)} logged · {record.traces.slice(0, 2).map((t) => t.title).join(', ')}
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
+                    <Sparkles size={13} style={{ color: 'var(--accent-meridian)' }} />
+                    <span>Recent Marked Days ({year})</span>
+                  </div>
                 {recentNotableDays.length === 0 ? (
                   <p className="text-sm text-[var(--ink-secondary)] py-6">
                     Your recent days and headlines will appear here as you mark them.
@@ -758,6 +935,7 @@ export function ChronicleView() {
                     })}
                   </div>
                 )}
+                </div>
               </div>
             )}
           </div>

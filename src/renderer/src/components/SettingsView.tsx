@@ -1,18 +1,20 @@
-import { CheckCircle2, FolderOpen, Keyboard, ShieldCheck, Sparkles, Type, XCircle } from 'lucide-react'
+import { Bell, Calendar, CheckCircle2, FolderOpen, Keyboard, ShieldCheck, Sparkles, Type, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AIProviderType, AITestResult, AppSettings, FontPreset } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 
 const SHORTCUTS = [
-  { keys: '1 – 5', desc: 'Switch primary views' },
-  { keys: '← / →', desc: 'Previous / next day on Today canvas' },
+  { keys: '1 – 6', desc: 'Switch primary views' },
+  { keys: 'Ctrl + P', desc: 'Open Command Palette (jump date / search / actions)' },
+  { keys: '← / →', desc: 'Step days on Today canvas' },
+  { keys: 'S', desc: 'Toggle Plan vs. Actual split lane' },
   { keys: 'T', desc: 'Return to Today' },
   { keys: 'D', desc: 'Toggle Alabaster / Warm Dusk theme' },
   { keys: 'Ctrl + K', desc: 'Open Quick Trace spotlight' },
   { keys: 'Alt + Shift + Space', desc: 'System-wide Quick Trace from any app' },
   { keys: 'Ctrl + Z / Y', desc: 'Undo / Redo timeline changes' },
   { keys: 'Alt + Drag', desc: 'Duplicate a trace block on the timeline' },
-  { keys: 'Shift + Drag', desc: 'Fine 5-minute precision snapping' },
+  { keys: 'Double-Click', desc: 'Rename a trace block inline' },
   { keys: 'Ctrl + V', desc: 'Paste clipboard screenshot into selected trace' }
 ]
 
@@ -52,7 +54,8 @@ const DEEPSEEK_MODELS = [
 ]
 
 export function SettingsView() {
-  const { vaultPath, settings, saveSettings, initializeVault, showToast } = useDaymarkStore()
+  const { vaultPath, hasCalendarIcs, settings, saveSettings, initializeVault, reloadSelectedDay, showToast } =
+    useDaymarkStore()
   const [draft, setDraft] = useState<AppSettings>(settings)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<AITestResult | null>(null)
@@ -340,6 +343,103 @@ export function SettingsView() {
                 className="w-4 h-4 accent-[#DF8B62] cursor-pointer"
               />
             </label>
+
+            <label className="flex items-center justify-between pt-2 border-t cursor-pointer" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div>
+                <div className="text-xs font-medium text-[var(--ink-primary)]">Launch silently in System Tray at Windows login</div>
+                <div className="text-[11px] text-[var(--ink-secondary)]">
+                  Starts quietly in the background when you sign in to Windows (packaged app).
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(draft.launchAtLogin)}
+                onChange={(e) =>
+                  void commit(
+                    { ...draft, launchAtLogin: e.target.checked },
+                    e.target.checked ? 'Will launch silently at login' : 'Disabled launch at login'
+                  )
+                }
+                className="w-4 h-4 accent-[#DF8B62] cursor-pointer"
+              />
+            </label>
+
+            {/* Gentle Check-in Nudge & .ics Calendar Overlay */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div>
+                <label className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider font-medium text-[var(--ink-tertiary)] mb-1.5">
+                  <Bell size={11.5} />
+                  <span>Gentle Check-In Nudge</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { v: 0, label: 'Off' },
+                      { v: 60, label: 'Every 1h' },
+                      { v: 120, label: 'Every 2h' }
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.v}
+                      type="button"
+                      onClick={() =>
+                        void commit(
+                          { ...draft, nudgeIntervalMin: opt.v },
+                          opt.v === 0 ? 'Hourly nudge disabled' : `Quiet check-in every ${opt.v / 60}h`
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg border text-xs cursor-pointer"
+                      style={{
+                        backgroundColor:
+                          (draft.nudgeIntervalMin || 0) === opt.v ? 'var(--ink-primary)' : 'var(--bg-elevated)',
+                        borderColor:
+                          (draft.nudgeIntervalMin || 0) === opt.v ? 'var(--ink-primary)' : 'var(--border-hairline)',
+                        color:
+                          (draft.nudgeIntervalMin || 0) === opt.v ? 'var(--bg-surface)' : 'var(--ink-secondary)'
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider font-medium text-[var(--ink-tertiary)] mb-1.5">
+                  <Calendar size={11.5} />
+                  <span>Local Calendar Overlay (.ics)</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const res = await window.daymark.importIcsCalendar()
+                      if (res) {
+                        await reloadSelectedDay()
+                        showToast(`Imported ${res.count} events from ${res.fileName}`)
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-medium hover:bg-[var(--bg-subtle)] cursor-pointer"
+                    style={{ borderColor: 'var(--border-strong)' }}
+                  >
+                    {hasCalendarIcs ? 'Replace .ics File' : 'Import .ics Schedule'}
+                  </button>
+                  {hasCalendarIcs && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await window.daymark.clearIcsCalendar()
+                        await reloadSelectedDay()
+                        showToast('Cleared calendar overlay')
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-xs text-[var(--ink-secondary)] hover:text-[var(--accent-meridian)] cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           </section>
 
           {/* Opt-in AI Review Section — with Dedicated DeepSeek Provider */}

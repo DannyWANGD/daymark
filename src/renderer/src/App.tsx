@@ -2,8 +2,11 @@ import { useEffect } from 'react'
 import { addDays, toDateKey } from '@shared/time'
 import { useDaymarkStore } from './store/useDaymarkStore'
 import { ChronicleView } from './components/ChronicleView'
+import { CommandPalette } from './components/CommandPalette'
+import { HorizonsView } from './components/HorizonsView'
 import { OnboardingView } from './components/OnboardingView'
 import { PillarsView } from './components/PillarsView'
+import { PlanMyDayModal } from './components/PlanMyDayModal'
 import { QuickTraceSpotlight } from './components/QuickTraceSpotlight'
 import { ReviewView } from './components/ReviewView'
 import { SettingsView } from './components/SettingsView'
@@ -33,6 +36,8 @@ function MainShell() {
     undo,
     redo,
     toggleTheme,
+    togglePlanTrack,
+    setCommandPaletteOpen,
     toast
   } = useDaymarkStore()
 
@@ -44,7 +49,7 @@ function MainShell() {
     return () => unsubscribe()
   }, [])
 
-  // Keyboard mastery: 1-5 views, Left/Right day step, T today, D theme, Ctrl+K Quick Trace, Ctrl+Z/Y undo/redo
+  // Keyboard mastery: 1-6 views, Left/Right day step, T today, S Plan track, D theme, Ctrl+P palette, Ctrl+K quick trace, Ctrl+Z/Y undo
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -55,6 +60,16 @@ function MainShell() {
           target.tagName === 'SELECT' ||
           target.isContentEditable)
 
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        setCommandPaletteOpen(true)
+        return
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        void window.daymark.openQuickTrace()
+        return
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         if (typing) return
         e.preventDefault()
@@ -68,19 +83,16 @@ function MainShell() {
         void redo()
         return
       }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        void window.daymark.openQuickTrace()
-        return
-      }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
 
       if (e.key === '1') setActiveView('today')
       else if (e.key === '2') setActiveView('chronicle')
       else if (e.key === '3') setActiveView('review')
-      else if (e.key === '4') setActiveView('pillars')
-      else if (e.key === '5') setActiveView('settings')
+      else if (e.key === '4') setActiveView('horizons')
+      else if (e.key === '5') setActiveView('pillars')
+      else if (e.key === '6') setActiveView('settings')
       else if (e.key.toLowerCase() === 'd') void toggleTheme()
+      else if (e.key.toLowerCase() === 's' && activeView === 'today') void togglePlanTrack()
       else if (e.key.toLowerCase() === 't' && activeView === 'today') void selectDate(toDateKey())
       else if (e.key === 'ArrowLeft' && activeView === 'today') void selectDate(addDays(selectedDate, -1))
       else if (e.key === 'ArrowRight' && activeView === 'today') void selectDate(addDays(selectedDate, 1))
@@ -95,7 +107,7 @@ function MainShell() {
       <div className="h-screen w-screen flex flex-col" style={{ backgroundColor: 'var(--bg-canvas)' }}>
         <Titlebar />
         <div className="flex-1 flex items-center justify-center">
-          <span className="font-serif-editorial italic text-xl text-[var(--ink-secondary)]">
+          <span className="font-italic-editorial text-xl text-[var(--ink-secondary)]">
             Opening your archive…
           </span>
         </div>
@@ -116,13 +128,16 @@ function MainShell() {
             {activeView === 'today' && <TodayView />}
             {activeView === 'chronicle' && <ChronicleView />}
             {activeView === 'review' && <ReviewView />}
+            {activeView === 'horizons' && <HorizonsView />}
             {activeView === 'pillars' && <PillarsView />}
             {activeView === 'settings' && <SettingsView />}
           </main>
         </div>
       )}
 
-      {/* Quiet bottom toast */}
+      <CommandPalette />
+      <PlanMyDayModal />
+
       {toast && (
         <div
           className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium border pointer-events-none"

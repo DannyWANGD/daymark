@@ -11,13 +11,22 @@
 - **Effortless Dual-Mode Capture** — Log seamlessly via a 1-line interstitial **Stream** (type what you switched to; duration calculates automatically) or directly paint and resize blocks on a **24-Hour Timeline**.
 - **Built to Endure** — Offline bundled typography (*Instrument Serif*, *Inter*, *JetBrains Mono*), atomic crash-safe writes, local photo attachments, and one-click **Markdown** and **CSV** export.
 
-## Core Views
+## Core Views (v1.1)
 
-1. **Today** — 24-hour interactive timeline (`00:00–24:00`) with magnetic snapping, living meridian current-time hairline, interstitial `Stream` shorthand (`#category`, `@HH:MM`), block `Inspector` with clipboard photo paste (`Ctrl+V`), and an editable Daily Headline.
-2. **Quick Trace** — System-wide floating spotlight (`Alt+Shift+Space`) accessible even when Daymark rests quietly in the Windows System Tray.
-3. **Chronicle** — High-DPI **365×24h Annual Life Mosaic** with category spotlight filtering, 7-day **Week Tapestry**, full-text **Archive Search**, and *On This Day* memories.
-4. **Review** — Time distribution, automatic **Circadian Energy Curve** (computed passively from category energy profiles), manual daily reflection, and optional **100% opt-in AI Reflection** (local Ollama or BYOK OpenAI/Gemini).
-5. **Pillars & Settings** — Custom 2-level life taxonomy, museum-grade mineral pigments, Vault switcher, and Markdown/CSV Exporter.
+1. **Today** — Default **2-Day Side-by-Side 24-Hour Canvas** (`Yesterday | Today` or `Today | Tomorrow`, toggleable `1-Day / 2-Day`), optional **`Plan vs. Actual` Split Track (`S`)**, hover **Gap Quick-Fill**, magnetic edge snapping, inline double-click rename, right-click menu, **Daily Anchors**, AI **Plan My Day**, interstitial `Stream` + `AI Backfill`, photo attachments (`Ctrl+V`), and **`Ctrl+P` Command Palette**.
+2. **Quick Trace** — System-wide floating spotlight (`Alt+Shift+Space`) + optional gentle hourly Windows check-in nudges & silent launch at login.
+3. **Chronicle** — High-DPI **365×24h Annual Life Mosaic** with category spotlighting, 7-day **Week Tapestry**, **Visual Memory Gallery**, full-text search, and real **On This Day / Echoes**.
+4. **Review & Reflection Studio** — Magazine-grade full-width **Editorial Reflection Studio** (`AI Reflection`, `Ask Archive`, `Monthly Growth Letter`, and `Read/Edit Daily Journal` with Markdown typography), automatic **Circadian Energy Curve**, and **30-Day Moving Average Momentum Trendline**.
+5. **Horizons** — Calm weekly/monthly/annual hour goals connected to your categories with 14-day rhythm sparklines.
+6. **Categories, Anchors & Export** — Custom 2-level taxonomy, recurring Daily Anchors editor, `.ics` calendar overlay, and one-click **Printable Keepsake Monograph (HTML → PDF)**, **Markdown**, and **CSV** export.
+
+## Local MCP Server (`daymark-mcp`)
+
+Connect any MCP-compatible AI assistant (Antigravity, Claude Desktop, Cursor) directly to your local vault with real-time UI sync:
+
+```bash
+node mcp/daymark-mcp.mjs --vault "C:\Users\<you>\Documents\DaymarkVault"
+```
 
 ## Development
 

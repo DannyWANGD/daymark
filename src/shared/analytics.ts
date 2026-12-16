@@ -30,6 +30,15 @@ export interface EnergyCurvePoint {
   sampleCount: number
 }
 
+export interface MomentumTrendPoint {
+  date: string
+  focusMinutes: number
+  restorativeMinutes: number
+  totalMinutes: number
+  movingAvgTotal: number
+  movingAvgFocus: number
+}
+
 export interface ReviewAnalytics {
   totalMinutes: number
   activeDays: number
@@ -41,6 +50,7 @@ export interface ReviewAnalytics {
   categoryBreakdown: CategoryBreakdown[]
   dailyRhythm: DailyRhythmPoint[]
   energyCurve: EnergyCurvePoint[]
+  momentumTrend: MomentumTrendPoint[]
 }
 
 export function computeReviewAnalytics(
@@ -62,10 +72,13 @@ export function computeReviewAnalytics(
   const bucketCounts = new Array<number>(48).fill(0)
 
   const dailyRhythm: DailyRhythmPoint[] = []
+  const rawMomentum: { date: string; focusMinutes: number; restorativeMinutes: number; totalMinutes: number }[] = []
 
   for (const day of days) {
     const isToday = day.date === todayKey
     let dayTotal = 0
+    let dayFocus = 0
+    let dayRestorative = 0
     const dayByCat: Record<string, number> = {}
 
     for (const trace of day.traces) {
@@ -81,8 +94,13 @@ export function computeReviewAnalytics(
 
       const cat = catMap.get(trace.categoryId)
       const energy: EnergyLevel = trace.energyOverride || cat?.energy || 'neutral'
-      if (energy === 'high' && dur > longestFocusMinutes) {
-        longestFocusMinutes = dur
+      if (energy === 'high') {
+        dayFocus += dur
+        if (dur > longestFocusMinutes) {
+          longestFocusMinutes = dur
+        }
+      } else if (energy === 'restorative') {
+        dayRestorative += dur
       }
 
       // Accumulate energy across covered 30-min buckets
@@ -107,7 +125,26 @@ export function computeReviewAnalytics(
       totalMinutes: dayTotal,
       byCategory: dayByCat
     })
+    rawMomentum.push({
+      date: day.date,
+      focusMinutes: dayFocus,
+      restorativeMinutes: dayRestorative,
+      totalMinutes: dayTotal
+    })
   }
+
+  // 7-day trailing moving average for smooth momentum trendline
+  const momentumTrend: MomentumTrendPoint[] = rawMomentum.map((pt, idx) => {
+    const start = Math.max(0, idx - 6)
+    const slice = rawMomentum.slice(start, idx + 1)
+    const avgTotal = slice.reduce((a, x) => a + x.totalMinutes, 0) / slice.length
+    const avgFocus = slice.reduce((a, x) => a + x.focusMinutes, 0) / slice.length
+    return {
+      ...pt,
+      movingAvgTotal: Math.round(avgTotal),
+      movingAvgFocus: Math.round(avgFocus)
+    }
+  })
 
   // Raw energy scores per 30-min bucket
   const rawScores = bucketSums.map((sum, i) => (bucketCounts[i] > 0.05 ? sum / bucketCounts[i] : 0))
@@ -179,6 +216,7 @@ export function computeReviewAnalytics(
     peakEnergyWindow,
     categoryBreakdown,
     dailyRhythm,
-    energyCurve
+    energyCurve,
+    momentumTrend
   }
 }
