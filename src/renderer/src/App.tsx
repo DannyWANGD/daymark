@@ -1,8 +1,12 @@
 import { useEffect } from 'react'
 import { addDays, toDateKey } from '@shared/time'
 import { useDaymarkStore } from './store/useDaymarkStore'
+import { ChronicleView } from './components/ChronicleView'
 import { OnboardingView } from './components/OnboardingView'
+import { PillarsView } from './components/PillarsView'
 import { QuickTraceSpotlight } from './components/QuickTraceSpotlight'
+import { ReviewView } from './components/ReviewView'
+import { SettingsView } from './components/SettingsView'
 import { Sidebar } from './components/Sidebar'
 import { Titlebar } from './components/Titlebar'
 import { TodayView } from './components/TodayView'
@@ -40,7 +44,7 @@ function MainShell() {
     return () => unsubscribe()
   }, [])
 
-  // Keyboard mastery: 1-5 views, Left/Right day step, T today, D theme, Ctrl+Z/Y undo/redo
+  // Keyboard mastery: 1-5 views, Left/Right day step, T today, D theme, Ctrl+K Quick Trace, Ctrl+Z/Y undo/redo
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -110,11 +114,10 @@ function MainShell() {
           <Sidebar />
           <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
             {activeView === 'today' && <TodayView />}
-            {activeView !== 'today' && (
-              <div className="flex-1 flex items-center justify-center text-sm text-[var(--ink-secondary)]">
-                Loading {activeView}…
-              </div>
-            )}
+            {activeView === 'chronicle' && <ChronicleView />}
+            {activeView === 'review' && <ReviewView />}
+            {activeView === 'pillars' && <PillarsView />}
+            {activeView === 'settings' && <SettingsView />}
           </main>
         </div>
       )}

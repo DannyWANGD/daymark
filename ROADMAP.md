@@ -58,14 +58,14 @@
 - [x] Commit & push Phase 3 milestone to GitHub
 
 ### Phase 4 — `Chronicle`, `Review`, `Pillars` & First-Run Onboarding
-- [ ] Build **365×24h Annual Life Mosaic** on High-DPI Canvas with month dividers, interactive crosshair preview, click-to-jump, and Category Spotlight filter
-- [ ] Build **7-Day Week Tapestry** with daily headlines and click-to-edit navigation
-- [ ] Build **Archive Full-Text Search** and *On This Day* memory lookup across all local JSON files
-- [ ] Build **Review Telemetry**: time allocation bars, stacked daily rhythm SVG chart, and automatic **Circadian Energy Curve**
-- [ ] Build **Daily Reflection** editor + opt-in **AI Reflection Synthesis** drawer (Ollama / OpenAI / Gemini)
-- [ ] Build **Pillars** 2-level category & mineral pigment editor + **Export Center** (Markdown & CSV)
-- [ ] Build **Settings** panel (Vault folder picker, theme, hotkey, snap interval, AI config) & graceful **First-Run Onboarding** (Start Blank or Seed 14-Day Sample Archive)
-- [ ] Commit & push Phase 4 milestone to GitHub
+- [x] Build **365×24h Annual Life Mosaic** on High-DPI Canvas with month dividers, interactive crosshair preview, click-to-jump, and Category Spotlight filter
+- [x] Build **7-Day Week Tapestry** with daily headlines and click-to-edit navigation
+- [x] Build **Archive Full-Text Search** and *On This Day* memory lookup across all local JSON files
+- [x] Build **Review Telemetry**: time allocation bars, stacked daily rhythm SVG chart, and automatic **Circadian Energy Curve**
+- [x] Build **Daily Reflection** editor + opt-in **AI Reflection Synthesis** drawer (Ollama / OpenAI / Gemini)
+- [x] Build **Pillars** 2-level category & mineral pigment editor + **Export Center** (Markdown & CSV)
+- [x] Build **Settings** panel (Vault folder picker, theme, hotkey, snap interval, AI config) & graceful **First-Run Onboarding** (Start Blank or Seed 14-Day Sample Archive)
+- [x] Commit & push Phase 4 milestone to GitHub
 
 ### Phase 5 — Verification, Tests & Production Build
 - [ ] Write Vitest automated test suite (atomic vault persistence, stream parser, timeline math, circadian energy curve, MD/CSV export)
