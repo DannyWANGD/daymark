@@ -1,0 +1,75 @@
+# Daymark — Specification & Implementation Roadmap
+
+> **Project:** Daymark (*Quiet markers of a life in motion.*)  
+> **Platform:** Native Windows Desktop (Electron + React + TypeScript + Tailwind CSS)  
+> **Interface:** 100% Pure English · Alabaster (Light) & Obsidian (Dark) Editorial Themes  
+> **Storage:** 100% Local-First Daily JSON (`YYYY-MM-DD.json`) + Local Media + Markdown/CSV Export  
+> **Purpose:** Record the trace of every day and every hour with elevated aesthetic calm—supporting clarity, rhythm, and gentle personal growth.
+
+---
+
+## Product Architecture Summary
+
+- **Vault Layout** (user-selected local directory, default `Documents\DaymarkVault`):
+  - `config/categories.json` — 2-level life taxonomy, curated mineral pigments, Lucide icons, default energy profile (`high | neutral | low | restorative`)
+  - `config/settings.json` — theme (`alabaster | obsidian`), global hotkey (`Alt+Shift+Space`), snap precision (`15` min), close-to-tray behavior, opt-in AI provider config
+  - `days/YYYY/MM/YYYY-MM-DD.json` — strict atomic daily records (headline, reflection, ordered traces in integer minutes `0..1440`, notes, local attachment references)
+  - `media/YYYY/MM/` — local photos & pasted screenshots attached to hourly traces
+  - `exports/` — generated Markdown (`.md`) and CSV (`.csv`) archives
+- **Design Language ("Alabaster & Obsidian")**:
+  - Offline bundled fonts: **Instrument Serif** (dates & headlines), **Inter** (UI & notes), **JetBrains Mono** (tabular timestamps & telemetry)
+  - Warm Alabaster Paper (`#F7F5F0`) / Matte Obsidian (`#0E0F11`), crisp 1px hairlines, Burnt Terracotta (`#B85D3B` / `#D97C54`) living meridian indicator, desaturated mineral category pigments
+
+---
+
+## Phased Delivery Checklist
+
+### Phase 0 — Repository, Identity & Specification
+- [x] Research FluxTime 3.0 workflow (interstitial journaling, 24h timeline, zero-friction energy curve)
+- [x] Finalize product requirements, aesthetic system, and local JSON schema
+- [x] Select project identity (**Daymark**) and create public GitHub repository (`DannyWANGD/daymark`)
+- [x] Write `README.md`, `.gitignore`, and this living `ROADMAP.md` checklist and push initial commit
+
+### Phase 1 — Electron + Vite Scaffold & Editorial Design Tokens
+- [ ] Initialize Electron + `electron-vite` + React 19 + TypeScript + Tailwind CSS v4 project
+- [ ] Bundle offline fonts (`@fontsource/instrument-serif`, `@fontsource/inter`, `@fontsource/jetbrains-mono`)
+- [ ] Define **Alabaster (Light)** and **Obsidian (Dark)** CSS design tokens and mineral category palette
+- [ ] Generate crisp vector & raster Daymark app/tray icons for Windows
+- [ ] Commit & push Phase 1 milestone to GitHub
+
+### Phase 2 — Local Vault Engine & Native Windows Services
+- [ ] Define strict TypeScript domain types (`DayRecord`, `TraceEntry`, `Category`, `AppSettings`, `AIReviewConfig`)
+- [ ] Implement crash-safe atomic JSON Vault service (`write .tmp -> rename`) with directory scanning
+- [ ] Implement local media attachment service (file import, clipboard PNG/JPEG paste, secure `daymark-media://` protocol)
+- [ ] Implement one-click **Markdown (`.md`)** and **CSV (`.csv`)** exporter (day / month / year / full vault)
+- [ ] Implement interstitial **Stream** parser (`#category` tagging, `@HH:MM` backdating, auto-close previous ongoing trace)
+- [ ] Implement Windows **System Tray**, close-to-tray behavior, **Global Hotkey (`Alt+Shift+Space`)**, and floating **Quick Trace** window
+- [ ] Implement 100% opt-in local/BYOK AI client (Ollama / OpenAI-compatible / Gemini — dormant by default)
+- [ ] Commit & push Phase 2 milestone to GitHub
+
+### Phase 3 — Core `Today` Workspace & Floating `Quick Trace`
+- [ ] Build custom frameless Windows editorial titlebar with live ongoing status indicator and window controls
+- [ ] Build collapsible left navigation rail (`Today`, `Chronicle`, `Review`, `Pillars`, theme toggle, Vault indicator)
+- [ ] Build interactive **24-Hour Timeline (`00:00–24:00`)** with drag-to-create, resize, move, `Alt+Drag` duplicate, 15m/5m snap, living current-time meridian hairline, and `Ctrl+Z / Ctrl+Y` undo/redo
+- [ ] Build **Interstitial `Stream`** right pane with 1-line capture, quick category chips, and active trace controls
+- [ ] Build **Trace `Inspector`** with Markdown notes, energy override, and `Ctrl+V` / drag-drop local photo attachment gallery & lightbox
+- [ ] Build editable serif **Daily Headline** and gentle momentum coverage readout
+- [ ] Build borderless floating **Quick Trace Spotlight** UI synced in real time with the main window
+- [ ] Commit & push Phase 3 milestone to GitHub
+
+### Phase 4 — `Chronicle`, `Review`, `Pillars` & First-Run Onboarding
+- [ ] Build **365×24h Annual Life Mosaic** on High-DPI Canvas with month dividers, interactive crosshair preview, click-to-jump, and Category Spotlight filter
+- [ ] Build **7-Day Week Tapestry** with daily headlines and click-to-edit navigation
+- [ ] Build **Archive Full-Text Search** and *On This Day* memory lookup across all local JSON files
+- [ ] Build **Review Telemetry**: time allocation bars, stacked daily rhythm SVG chart, and automatic **Circadian Energy Curve**
+- [ ] Build **Daily Reflection** editor + opt-in **AI Reflection Synthesis** drawer (Ollama / OpenAI / Gemini)
+- [ ] Build **Pillars** 2-level category & mineral pigment editor + **Export Center** (Markdown & CSV)
+- [ ] Build **Settings** panel (Vault folder picker, theme, hotkey, snap interval, AI config) & graceful **First-Run Onboarding** (Start Blank or Seed 14-Day Sample Archive)
+- [ ] Commit & push Phase 4 milestone to GitHub
+
+### Phase 5 — Verification, Tests & Production Build
+- [ ] Write Vitest automated test suite (atomic vault persistence, stream parser, timeline math, circadian energy curve, MD/CSV export)
+- [ ] Pass `npm run typecheck`, `npm test`, and `npm run build` with zero errors
+- [ ] Perform live Windows Electron launch & interactive smoke test (Vault init, logging, mosaic, theme switch, tray)
+- [ ] Verify Windows portable packaging readiness (`electron-builder`)
+- [ ] Check off all completed items in `ROADMAP.md` and push final v1.0 release commit to GitHub
