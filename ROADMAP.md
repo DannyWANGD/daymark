@@ -48,14 +48,14 @@
 - [x] Commit & push Phase 2 milestone to GitHub
 
 ### Phase 3 — Core `Today` Workspace & Floating `Quick Trace`
-- [ ] Build custom frameless Windows editorial titlebar with live ongoing status indicator and window controls
-- [ ] Build collapsible left navigation rail (`Today`, `Chronicle`, `Review`, `Pillars`, theme toggle, Vault indicator)
-- [ ] Build interactive **24-Hour Timeline (`00:00–24:00`)** with drag-to-create, resize, move, `Alt+Drag` duplicate, 15m/5m snap, living current-time meridian hairline, and `Ctrl+Z / Ctrl+Y` undo/redo
-- [ ] Build **Interstitial `Stream`** right pane with 1-line capture, quick category chips, and active trace controls
-- [ ] Build **Trace `Inspector`** with Markdown notes, energy override, and `Ctrl+V` / drag-drop local photo attachment gallery & lightbox
-- [ ] Build editable serif **Daily Headline** and gentle momentum coverage readout
-- [ ] Build borderless floating **Quick Trace Spotlight** UI synced in real time with the main window
-- [ ] Commit & push Phase 3 milestone to GitHub
+- [x] Build custom frameless Windows editorial titlebar with live ongoing status indicator and window controls
+- [x] Build collapsible left navigation rail (`Today`, `Chronicle`, `Review`, `Pillars`, theme toggle, Vault indicator)
+- [x] Build interactive **24-Hour Timeline (`00:00–24:00`)** with drag-to-create, resize, move, `Alt+Drag` duplicate, 15m/5m snap, living current-time meridian hairline, and `Ctrl+Z / Ctrl+Y` undo/redo
+- [x] Build **Interstitial `Stream`** right pane with 1-line capture, quick category chips, and active trace controls
+- [x] Build **Trace `Inspector`** with Markdown notes, energy override, and `Ctrl+V` / drag-drop local photo attachment gallery & lightbox
+- [x] Build editable serif **Daily Headline** and gentle momentum coverage readout
+- [x] Build borderless floating **Quick Trace Spotlight** UI synced in real time with the main window
+- [x] Commit & push Phase 3 milestone to GitHub
 
 ### Phase 4 — `Chronicle`, `Review`, `Pillars` & First-Run Onboarding
 - [ ] Build **365×24h Annual Life Mosaic** on High-DPI Canvas with month dividers, interactive crosshair preview, click-to-jump, and Category Spotlight filter
