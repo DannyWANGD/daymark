@@ -12,7 +12,7 @@ describe('Interstitial Stream Parser', () => {
   })
 
   it('matches sub-category tokens and @HH:MM backdating', () => {
-    const parsed = parseStreamInput('@08:15 River walk #Exercise', DEFAULT_CATEGORIES, 720)
+    const parsed = parseStreamInput('@08:15 River walk #Walk', DEFAULT_CATEGORIES, 720)
     expect(parsed.title).toBe('River walk')
     expect(parsed.startMin).toBe(495)
     expect(parsed.categoryId).toBe('vitality')

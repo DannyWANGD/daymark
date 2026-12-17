@@ -20,14 +20,56 @@ import type {
   MediaGalleryItem,
   MonthlyReviewResult,
   SearchHit,
+  VaultChangeScope,
   WeeklyReviewResult
 } from '@shared/types'
 
 export class VaultService {
   private vaultPath: string
+  // In-memory index caches for instant multi-year reads (invalidated on writes & fs.watch)
+  private dayCache = new Map<string, DayRecord>()
+  private datesCache: string[] | null = null
+  private categoriesCache: Category[] | null = null
+  private settingsCache: AppSettings | null = null
+  private anchorsCache: DailyAnchor[] | null = null
+  private goalsCache: HorizonGoal[] | null = null
+  private calendarEventsCache: CalendarOverlayEvent[] | null = null
+  private dailyReviewCache = new Map<string, DailyReviewResult | null>()
+  private weeklyReviewsCache: WeeklyReviewResult[] | null = null
+  private monthlyReviewsCache: MonthlyReviewResult[] | null = null
 
   constructor(vaultPath: string) {
     this.vaultPath = resolve(vaultPath)
+  }
+
+  /**
+   * Selectively invalidates in-memory index caches when external processes edit Vault files.
+   */
+  invalidateCache(scope: VaultChangeScope = 'all', date?: string): void {
+    if (scope === 'all' || scope === 'day') {
+      if (date) {
+        this.dayCache.delete(date)
+      } else {
+        this.dayCache.clear()
+      }
+      this.datesCache = null
+    }
+    if (scope === 'all' || scope === 'config') {
+      this.categoriesCache = null
+      this.settingsCache = null
+      this.anchorsCache = null
+      this.goalsCache = null
+      this.calendarEventsCache = null
+    }
+    if (scope === 'all' || scope === 'review') {
+      if (date) {
+        this.dailyReviewCache.delete(date)
+      } else {
+        this.dailyReviewCache.clear()
+      }
+      this.weeklyReviewsCache = null
+      this.monthlyReviewsCache = null
+    }
   }
 
   getVaultPath(): string {
@@ -109,31 +151,35 @@ export class VaultService {
   }
 
   async loadCategories(): Promise<Category[]> {
+    if (this.categoriesCache) return structuredClone(this.categoriesCache)
     const file = join(this.configDir, 'categories.json')
     try {
       const raw = await fs.readFile(file, 'utf8')
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed as Category[]
+        this.categoriesCache = parsed as Category[]
+        return structuredClone(this.categoriesCache)
       }
-      return DEFAULT_CATEGORIES
+      return structuredClone(DEFAULT_CATEGORIES)
     } catch {
-      return DEFAULT_CATEGORIES
+      return structuredClone(DEFAULT_CATEGORIES)
     }
   }
 
   async saveCategories(categories: Category[]): Promise<Category[]> {
     await this.ensureVaultStructure()
     await this.writeJsonAtomic(join(this.configDir, 'categories.json'), categories)
+    this.categoriesCache = structuredClone(categories)
     return categories
   }
 
   async loadSettings(): Promise<AppSettings> {
+    if (this.settingsCache) return structuredClone(this.settingsCache)
     const file = join(this.configDir, 'settings.json')
     try {
       const raw = await fs.readFile(file, 'utf8')
       const parsed = JSON.parse(raw) as Partial<AppSettings>
-      return {
+      const merged: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...parsed,
         ai: {
@@ -141,50 +187,63 @@ export class VaultService {
           ...(parsed.ai || {})
         }
       }
+      this.settingsCache = merged
+      return structuredClone(merged)
     } catch {
-      return DEFAULT_SETTINGS
+      return structuredClone(DEFAULT_SETTINGS)
     }
   }
 
   async saveSettings(settings: AppSettings): Promise<AppSettings> {
     await this.ensureVaultStructure()
     await this.writeJsonAtomic(join(this.configDir, 'settings.json'), settings)
+    this.settingsCache = structuredClone(settings)
     return settings
   }
 
   async loadAnchors(): Promise<DailyAnchor[]> {
+    if (this.anchorsCache) return structuredClone(this.anchorsCache)
     const file = join(this.configDir, 'anchors.json')
     try {
       const raw = await fs.readFile(file, 'utf8')
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) return parsed as DailyAnchor[]
-      return DEFAULT_ANCHORS
+      if (Array.isArray(parsed)) {
+        this.anchorsCache = parsed as DailyAnchor[]
+        return structuredClone(this.anchorsCache)
+      }
+      return structuredClone(DEFAULT_ANCHORS)
     } catch {
-      return DEFAULT_ANCHORS
+      return structuredClone(DEFAULT_ANCHORS)
     }
   }
 
   async saveAnchors(anchors: DailyAnchor[]): Promise<DailyAnchor[]> {
     await this.ensureVaultStructure()
     await this.writeJsonAtomic(join(this.configDir, 'anchors.json'), anchors)
+    this.anchorsCache = structuredClone(anchors)
     return anchors
   }
 
   async loadGoals(): Promise<HorizonGoal[]> {
+    if (this.goalsCache) return structuredClone(this.goalsCache)
     const file = join(this.configDir, 'goals.json')
     try {
       const raw = await fs.readFile(file, 'utf8')
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) return parsed as HorizonGoal[]
-      return DEFAULT_GOALS
+      if (Array.isArray(parsed)) {
+        this.goalsCache = parsed as HorizonGoal[]
+        return structuredClone(this.goalsCache)
+      }
+      return structuredClone(DEFAULT_GOALS)
     } catch {
-      return DEFAULT_GOALS
+      return structuredClone(DEFAULT_GOALS)
     }
   }
 
   async saveGoals(goals: HorizonGoal[]): Promise<HorizonGoal[]> {
     await this.ensureVaultStructure()
     await this.writeJsonAtomic(join(this.configDir, 'goals.json'), goals)
+    this.goalsCache = structuredClone(goals)
     return goals
   }
 
@@ -206,10 +265,12 @@ export class VaultService {
     const raw = await fs.readFile(sourcePath, 'utf8')
     const events = parseIcsCalendar(raw)
     await fs.writeFile(this.icsFilePath, raw, 'utf8')
+    this.calendarEventsCache = events
     return { count: events.length, fileName: basename(sourcePath) }
   }
 
   async clearIcsCalendar(): Promise<void> {
+    this.calendarEventsCache = null
     try {
       await fs.unlink(this.icsFilePath)
     } catch {
@@ -219,9 +280,11 @@ export class VaultService {
 
   async loadCalendarEvents(startDate: string, endDate: string): Promise<CalendarOverlayEvent[]> {
     try {
-      const raw = await fs.readFile(this.icsFilePath, 'utf8')
-      const all = parseIcsCalendar(raw)
-      return all.filter((e) => e.date >= startDate && e.date <= endDate)
+      if (!this.calendarEventsCache) {
+        const raw = await fs.readFile(this.icsFilePath, 'utf8')
+        this.calendarEventsCache = parseIcsCalendar(raw)
+      }
+      return this.calendarEventsCache.filter((e) => e.date >= startDate && e.date <= endDate)
     } catch {
       return []
     }
@@ -240,11 +303,14 @@ export class VaultService {
   }
 
   async loadDay(date: string): Promise<DayRecord> {
+    const cached = this.dayCache.get(date)
+    if (cached) return structuredClone(cached)
+
     const file = this.dayFilePath(date)
     try {
       const raw = await fs.readFile(file, 'utf8')
       const parsed = JSON.parse(raw) as Partial<DayRecord>
-      return {
+      const record: DayRecord = {
         schemaVersion: 1,
         date,
         headline: typeof parsed.headline === 'string' ? parsed.headline : '',
@@ -262,6 +328,8 @@ export class VaultService {
           ? [...parsed.plans].sort((a, b) => a.startMin - b.startMin)
           : []
       }
+      this.dayCache.set(date, structuredClone(record))
+      return record
     } catch {
       return this.createEmptyDay(date)
     }
@@ -285,10 +353,15 @@ export class VaultService {
         : { plans: [] })
     }
     await this.writeJsonAtomic(this.dayFilePath(cleaned.date), cleaned)
+    this.dayCache.set(cleaned.date, structuredClone(cleaned))
+    if (this.datesCache && !this.datesCache.includes(cleaned.date)) {
+      this.datesCache = [...this.datesCache, cleaned.date].sort()
+    }
     return cleaned
   }
 
   async listDates(): Promise<string[]> {
+    if (this.datesCache) return [...this.datesCache]
     const dates: string[] = []
     let years: string[] = []
     try {
@@ -308,7 +381,7 @@ export class VaultService {
       }
       for (const month of months) {
         if (!/^\d{2}$/.test(month)) continue
-        const monthPath = join(yearPath, month)
+        const monthPath = join(this.daysDir, year, month)
         let files: string[] = []
         try {
           files = await fs.readdir(monthPath)
@@ -322,7 +395,8 @@ export class VaultService {
       }
     }
 
-    return dates.sort()
+    this.datesCache = dates.sort()
+    return [...this.datesCache]
   }
 
   async loadDaysRange(startDate: string, endDate: string): Promise<DayRecord[]> {
@@ -461,17 +535,27 @@ export class VaultService {
 
   async saveDailyReview(review: DailyReviewResult): Promise<DailyReviewResult> {
     await this.ensureVaultStructure()
-    const file = join(this.reviewsDir, `daily-${this.safeReviewKey(review.date)}.json`)
+    const key = this.safeReviewKey(review.date)
+    const file = join(this.reviewsDir, `daily-${key}.json`)
     await this.writeJsonAtomic(file, review)
+    this.dailyReviewCache.set(key, structuredClone(review))
     return review
   }
 
   async loadDailyReview(date: string): Promise<DailyReviewResult | null> {
-    const file = join(this.reviewsDir, `daily-${this.safeReviewKey(date)}.json`)
+    const key = this.safeReviewKey(date)
+    if (this.dailyReviewCache.has(key)) {
+      const hit = this.dailyReviewCache.get(key)
+      return hit ? structuredClone(hit) : null
+    }
+    const file = join(this.reviewsDir, `daily-${key}.json`)
     try {
       const raw = await fs.readFile(file, 'utf8')
-      return JSON.parse(raw) as DailyReviewResult
+      const parsed = JSON.parse(raw) as DailyReviewResult
+      this.dailyReviewCache.set(key, structuredClone(parsed))
+      return parsed
     } catch {
+      this.dailyReviewCache.set(key, null)
       return null
     }
   }
@@ -480,10 +564,20 @@ export class VaultService {
     await this.ensureVaultStructure()
     const file = join(this.reviewsDir, `weekly-${this.safeReviewKey(review.periodKey)}.json`)
     await this.writeJsonAtomic(file, review)
+    if (this.weeklyReviewsCache) {
+      const filtered = this.weeklyReviewsCache.filter((w) => w.periodKey !== review.periodKey)
+      this.weeklyReviewsCache = [structuredClone(review), ...filtered].sort((a, b) =>
+        b.periodKey.localeCompare(a.periodKey)
+      )
+    }
     return review
   }
 
   async loadWeeklyReview(periodKey: string): Promise<WeeklyReviewResult | null> {
+    if (this.weeklyReviewsCache) {
+      const hit = this.weeklyReviewsCache.find((w) => w.periodKey === periodKey)
+      return hit ? structuredClone(hit) : null
+    }
     const file = join(this.reviewsDir, `weekly-${this.safeReviewKey(periodKey)}.json`)
     try {
       const raw = await fs.readFile(file, 'utf8')
@@ -494,6 +588,7 @@ export class VaultService {
   }
 
   async listSavedWeeklyReviews(): Promise<WeeklyReviewResult[]> {
+    if (this.weeklyReviewsCache) return structuredClone(this.weeklyReviewsCache)
     try {
       const files = await fs.readdir(this.reviewsDir)
       const weeklyFiles = files.filter((f) => f.startsWith('weekly-') && f.endsWith('.json')).sort().reverse()
@@ -506,6 +601,7 @@ export class VaultService {
           // ignore malformed
         }
       }
+      this.weeklyReviewsCache = structuredClone(out)
       return out
     } catch {
       return []
@@ -516,10 +612,20 @@ export class VaultService {
     await this.ensureVaultStructure()
     const file = join(this.reviewsDir, `monthly-${this.safeReviewKey(review.periodKey)}.json`)
     await this.writeJsonAtomic(file, review)
+    if (this.monthlyReviewsCache) {
+      const filtered = this.monthlyReviewsCache.filter((m) => m.periodKey !== review.periodKey)
+      this.monthlyReviewsCache = [structuredClone(review), ...filtered].sort((a, b) =>
+        b.periodKey.localeCompare(a.periodKey)
+      )
+    }
     return review
   }
 
   async loadMonthlyReview(periodKey: string): Promise<MonthlyReviewResult | null> {
+    if (this.monthlyReviewsCache) {
+      const hit = this.monthlyReviewsCache.find((m) => m.periodKey === periodKey)
+      return hit ? structuredClone(hit) : null
+    }
     const file = join(this.reviewsDir, `monthly-${this.safeReviewKey(periodKey)}.json`)
     try {
       const raw = await fs.readFile(file, 'utf8')
@@ -530,6 +636,7 @@ export class VaultService {
   }
 
   async listSavedMonthlyReviews(): Promise<MonthlyReviewResult[]> {
+    if (this.monthlyReviewsCache) return structuredClone(this.monthlyReviewsCache)
     try {
       const files = await fs.readdir(this.reviewsDir)
       const monthlyFiles = files.filter((f) => f.startsWith('monthly-') && f.endsWith('.json')).sort().reverse()
@@ -542,6 +649,7 @@ export class VaultService {
           // ignore malformed
         }
       }
+      this.monthlyReviewsCache = structuredClone(out)
       return out
     } catch {
       return []

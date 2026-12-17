@@ -1,11 +1,20 @@
 import { Minus, Moon, Square, Sun, Type, X, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { formatDuration, getNowMinutes, toDateKey } from '@shared/time'
+import { formatDuration, getNowMinutes } from '@shared/time'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { DaymarkEmblem } from './CategoryIcon'
 
 export function Titlebar() {
-  const { vaultPath, settings, toggleTheme, cycleFontPreset, day, selectedDate, stopOngoingTrace } = useDaymarkStore()
+  const {
+    vaultPath,
+    settings,
+    toggleTheme,
+    cycleFontPreset,
+    ongoingTrace,
+    selectDate,
+    selectTrace,
+    stopOngoingTrace
+  } = useDaymarkStore()
   const [nowMin, setNowMin] = useState(() => getNowMinutes())
 
   useEffect(() => {
@@ -13,8 +22,7 @@ export function Titlebar() {
     return () => clearInterval(timer)
   }, [])
 
-  const isToday = selectedDate === toDateKey()
-  const ongoing = isToday ? day?.traces.find((t) => t.isOngoing) : undefined
+  const ongoing = ongoingTrace?.trace
   const elapsed = ongoing ? Math.max(1, nowMin - ongoing.startMin) : 0
 
   return (
@@ -32,7 +40,7 @@ export function Titlebar() {
           <span className="font-serif-editorial text-[16px] leading-none font-medium">Daymark</span>
         </div>
 
-        {ongoing && (
+        {ongoing && ongoingTrace && (
           <div
             className="titlebar-no-drag flex items-center gap-2 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs border"
             style={{
@@ -41,14 +49,25 @@ export function Titlebar() {
               color: 'var(--ink-primary)'
             }}
           >
-            <span
-              className="w-1.5 h-1.5 rounded-full animate-pulse-gentle shrink-0"
-              style={{ backgroundColor: 'var(--accent-meridian)' }}
-            />
-            <span className="truncate max-w-[220px] font-medium">{ongoing.title}</span>
-            <span className="font-mono-horology text-[11px] text-[var(--ink-secondary)]">
-              {formatDuration(elapsed)}
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void selectDate(ongoingTrace.date, true).then(() => {
+                  selectTrace(ongoing.id, ongoingTrace.date)
+                })
+              }}
+              className="flex items-center gap-2 min-w-0 cursor-pointer hover:opacity-80 transition-opacity"
+              title="Jump to active trace on Today"
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full animate-pulse-gentle shrink-0"
+                style={{ backgroundColor: 'var(--accent-meridian)' }}
+              />
+              <span className="truncate max-w-[220px] font-medium">{ongoing.title}</span>
+              <span className="font-mono-horology text-[11px] text-[var(--ink-secondary)]">
+                {formatDuration(elapsed)}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => void stopOngoingTrace()}

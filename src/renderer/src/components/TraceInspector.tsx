@@ -7,8 +7,7 @@ import {
   getEffectiveEndMin,
   getNowMinutes,
   hexToRgba,
-  parseTimeStr,
-  toDateKey
+  parseTimeStr
 } from '@shared/time'
 import type { EnergyLevel, MediaAttachment } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
@@ -25,6 +24,7 @@ const ENERGY_OPTIONS: { value: EnergyLevel | 'auto'; label: string }[] = [
 export function TraceInspector() {
   const {
     day,
+    todayKey,
     selectedDate,
     categories,
     selectedTraceId,
@@ -36,7 +36,7 @@ export function TraceInspector() {
   } = useDaymarkStore()
 
   const trace = day?.traces.find((t) => t.id === selectedTraceId)
-  const isToday = selectedDate === toDateKey()
+  const isToday = selectedDate === todayKey
 
   const [title, setTitle] = useState('')
   const [note, setNote] = useState('')
@@ -45,6 +45,27 @@ export function TraceInspector() {
   const [lightbox, setLightbox] = useState<MediaAttachment | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
+  const noteSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingNoteRef = useRef<{ traceId: string; date: string; value: string } | null>(null)
+
+  // Flush any pending debounced note save before switching trace or unmounting
+  const flushPendingNote = () => {
+    if (noteSaveTimerRef.current) {
+      clearTimeout(noteSaveTimerRef.current)
+      noteSaveTimerRef.current = null
+    }
+    const pending = pendingNoteRef.current
+    if (pending) {
+      pendingNoteRef.current = null
+      void updateTrace(pending.traceId, { note: pending.value }, false, pending.date)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      flushPendingNote()
+    }
+  }, [trace?.id, selectedDate])
 
   useEffect(() => {
     if (!trace) return
@@ -333,13 +354,21 @@ export function TraceInspector() {
         </label>
         <textarea
           value={note}
-          onChange={(e) => setNote(e.target.value)}
-          onBlur={() => {
-            if (note !== (trace.note || '')) void updateTrace(trace.id, { note }, false)
+          onChange={(e) => {
+            const val = e.target.value
+            setNote(val)
+            pendingNoteRef.current = { traceId: trace.id, date: selectedDate, value: val }
+            if (noteSaveTimerRef.current) clearTimeout(noteSaveTimerRef.current)
+            noteSaveTimerRef.current = setTimeout(() => {
+              flushPendingNote()
+            }, 380)
           }}
-          rows={4}
-          placeholder="What stood out during this hour? Thoughts, passages, small wins..."
-          className="w-full px-3 py-2.5 rounded-xl border text-xs leading-relaxed outline-none resize-none selectable focus:border-[var(--border-strong)]"
+          onBlur={() => {
+            flushPendingNote()
+          }}
+          rows={5}
+          placeholder="What stood out during this hour? Thoughts, passages, small wins... (multi-line notes display right inside taller timeline blocks)"
+          className="w-full px-3 py-2.5 rounded-xl border text-xs leading-relaxed outline-none resize-y selectable focus:border-[var(--border-strong)]"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-hairline)'

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, protocol, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, shell, Tray } from 'electron'
 import { existsSync, watch, type FSWatcher } from 'fs'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
@@ -12,7 +12,9 @@ import type {
   DailyAnchor,
   DayRecord,
   ExportRequest,
-  HorizonGoal
+  HorizonGoal,
+  VaultChangePayload,
+  VaultChangeScope
 } from '@shared/types'
 import {
   askArchiveWithAI,
@@ -111,17 +113,24 @@ function startVaultWatchers(): void {
   stopVaultWatchers()
   if (!vaultService) return
   const root = vaultService.getVaultPath()
-  const targets = [join(root, 'days'), join(root, 'config')]
+  const targets: { dir: string; scope: VaultChangeScope }[] = [
+    { dir: join(root, 'days'), scope: 'day' },
+    { dir: join(root, 'config'), scope: 'config' },
+    { dir: join(root, 'reviews'), scope: 'review' }
+  ]
 
-  for (const dir of targets) {
+  for (const { dir, scope } of targets) {
     if (!existsSync(dir)) continue
     try {
       const watcher = watch(dir, { recursive: true }, (_event, filename) => {
         if (!filename || filename.endsWith('.tmp')) return
         if (Date.now() < suppressExternalWatchUntil) return
         if (externalWatchTimer) clearTimeout(externalWatchTimer)
+        const dateMatch = String(filename).match(/(\d{4}-\d{2}-\d{2})\.json$/)
+        const changedDate = dateMatch ? dateMatch[1] : undefined
         externalWatchTimer = setTimeout(() => {
-          broadcastVaultChanged()
+          vaultService?.invalidateCache(scope, changedDate)
+          broadcastVaultChanged({ scope, date: changedDate })
         }, 260)
       })
       vaultWatchers.push(watcher)
@@ -150,15 +159,16 @@ function getDefaultVaultPath(): string {
 
 let refreshTrayMenuFn: (() => void) | null = null
 
-function broadcastVaultChanged(date?: string): void {
-  const payload = { date }
+function broadcastVaultChanged(payload: VaultChangePayload = { scope: 'all' }): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('daymark:vault-changed', payload)
   }
   if (quickTraceWindow && !quickTraceWindow.isDestroyed()) {
     quickTraceWindow.webContents.send('daymark:vault-changed', payload)
   }
-  refreshTrayMenuFn?.()
+  if (payload.scope === 'all' || payload.scope === 'day') {
+    refreshTrayMenuFn?.()
+  }
 }
 
 function loadRendererRoute(win: BrowserWindow, hash = ''): void {
@@ -334,7 +344,7 @@ function setupTray(): void {
                   const nextTraces = closeOngoingTraces(day.traces, getNowMinutes())
                   markInternalWrite()
                   await vaultService.saveDay({ ...day, traces: nextTraces })
-                  broadcastVaultChanged(todayKey)
+                  broadcastVaultChanged({ scope: 'day', date: todayKey })
                 }
               },
               { type: 'separator' as const }
@@ -447,7 +457,7 @@ function registerIpcHandlers(): void {
     startVaultWatchers()
     const bootstrap = await getBootstrapPayload()
     registerHotkey(bootstrap.settings.globalHotkey)
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'all' })
     return bootstrap
   })
 
@@ -476,7 +486,7 @@ function registerIpcHandlers(): void {
     if (!vaultService) throw new Error('Vault not initialized')
     markInternalWrite()
     const saved = await vaultService.saveDay(day)
-    broadcastVaultChanged(saved.date)
+    broadcastVaultChanged({ scope: 'day', date: saved.date })
     return saved
   })
 
@@ -505,7 +515,7 @@ function registerIpcHandlers(): void {
       })
       markInternalWrite()
       const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
-      broadcastVaultChanged(todayKey)
+      broadcastVaultChanged({ scope: 'day', date: todayKey })
       return saved
     }
   )
@@ -518,7 +528,7 @@ function registerIpcHandlers(): void {
     const nextTraces = closeOngoingTraces(day.traces, endAt)
     markInternalWrite()
     const saved = await vaultService.saveDay({ ...day, traces: nextTraces })
-    broadcastVaultChanged(todayKey)
+    broadcastVaultChanged({ scope: 'day', date: todayKey })
     return saved
   })
 
@@ -526,7 +536,7 @@ function registerIpcHandlers(): void {
     if (!vaultService) throw new Error('Vault not initialized')
     markInternalWrite()
     const saved = await vaultService.saveCategories(categories)
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'config' })
     return saved
   })
 
@@ -538,7 +548,7 @@ function registerIpcHandlers(): void {
     registerHotkey(saved.globalHotkey)
     configureNudgeScheduler(saved.nudgeIntervalMin)
     applyLoginItemSetting(saved.launchAtLogin)
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'config' })
     return saved
   })
 
@@ -546,7 +556,7 @@ function registerIpcHandlers(): void {
     if (!vaultService) throw new Error('Vault not initialized')
     markInternalWrite()
     const saved = await vaultService.saveAnchors(anchors)
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'config' })
     return saved
   })
 
@@ -554,7 +564,7 @@ function registerIpcHandlers(): void {
     if (!vaultService) throw new Error('Vault not initialized')
     markInternalWrite()
     const saved = await vaultService.saveGoals(goals)
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'config' })
     return saved
   })
 
@@ -570,7 +580,7 @@ function registerIpcHandlers(): void {
     if (res.canceled || res.filePaths.length === 0) return null
     markInternalWrite()
     const imported = await vaultService.importIcsFile(res.filePaths[0])
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'config' })
     return imported
   })
 
@@ -578,7 +588,7 @@ function registerIpcHandlers(): void {
     if (!vaultService) return
     markInternalWrite()
     await vaultService.clearIcsCalendar()
-    broadcastVaultChanged()
+    broadcastVaultChanged({ scope: 'config' })
   })
 
   ipcMain.handle('daymark:load-calendar-events', async (_e, startDate: string, endDate: string) => {
@@ -664,7 +674,9 @@ function registerIpcHandlers(): void {
         periodLabel,
         electronFetch
       )
+      markInternalWrite()
       await vaultService.saveWeeklyReview(review)
+      broadcastVaultChanged({ scope: 'review', reviewKind: 'weekly' })
       return review
     }
   )
@@ -687,7 +699,9 @@ function registerIpcHandlers(): void {
         periodLabel,
         electronFetch
       )
+      markInternalWrite()
       await vaultService.saveMonthlyReview(review)
+      broadcastVaultChanged({ scope: 'review', reviewKind: 'monthly' })
       return review
     }
   )
@@ -699,7 +713,9 @@ function registerIpcHandlers(): void {
       vaultService.loadCategories()
     ])
     const review = await synthesizeDailyReviewWithAI(settings.ai, day, categories, electronFetch)
+    markInternalWrite()
     await vaultService.saveDailyReview(review)
+    broadcastVaultChanged({ scope: 'review', date: day.date, reviewKind: 'daily' })
     return review
   })
 
@@ -849,6 +865,13 @@ if (!gotSingleLock) {
     quickTraceWindow = createQuickTraceWindow()
     registerHotkey(cachedSettings.globalHotkey)
     configureNudgeScheduler(cachedSettings.nudgeIntervalMin)
+
+    powerMonitor.on('resume', () => {
+      refreshTrayMenuFn?.()
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('daymark:system-resume')
+      }
+    })
 
     if (process.argv.includes('--smoke-test')) {
       let rendererErrors = 0

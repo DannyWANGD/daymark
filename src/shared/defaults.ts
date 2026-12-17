@@ -28,76 +28,86 @@ export const CATEGORY_ICONS: string[] = [
   'Moon'
 ]
 
+/**
+ * Curated 6-Pillar Research & Life Taxonomy.
+ * Stable parent IDs (craft, mind, vitality, connection, leisure, life) guarantee
+ * 100% backwards compatibility with existing archived daily JSON files.
+ */
 export const DEFAULT_CATEGORIES: Category[] = [
   {
     id: 'craft',
-    name: 'Craft',
+    name: 'Research & Lab',
     color: '#4F6D8A',
-    icon: 'PenTool',
+    icon: 'Code2',
     energy: 'high',
     subCategories: [
-      { id: 'craft-deep', name: 'Deep Work' },
-      { id: 'craft-build', name: 'Engineering' },
-      { id: 'craft-write', name: 'Writing & Design' }
+      { id: 'craft-exp', name: 'Experiments & Code' },
+      { id: 'craft-papers', name: 'Papers & Literature' },
+      { id: 'craft-write', name: 'Writing & Slides' },
+      { id: 'craft-build', name: 'Engineering & Build' }
     ]
   },
   {
     id: 'mind',
-    name: 'Mind',
+    name: 'Study & Reading',
     color: '#7C6482',
     icon: 'BookOpen',
     energy: 'high',
     subCategories: [
-      { id: 'mind-read', name: 'Reading' },
-      { id: 'mind-study', name: 'Learning' },
-      { id: 'mind-reflect', name: 'Reflection' }
+      { id: 'mind-course', name: 'Coursework & Lectures' },
+      { id: 'mind-study', name: 'Theory & Foundations' },
+      { id: 'mind-read', name: 'Independent Reading' },
+      { id: 'mind-reflect', name: 'Notes & Reflection' }
     ]
   },
   {
     id: 'vitality',
-    name: 'Vitality',
+    name: 'Rest & Recharge',
     color: '#5C7C66',
     icon: 'Sun',
     energy: 'restorative',
     subCategories: [
       { id: 'vitality-sleep', name: 'Sleep' },
-      { id: 'vitality-move', name: 'Exercise & Walk' },
-      { id: 'vitality-meals', name: 'Nourishment' }
+      { id: 'vitality-nap', name: 'Nap & Midday Rest' },
+      { id: 'vitality-meals', name: 'Meals & Tea' },
+      { id: 'vitality-move', name: 'Walk & Movement' }
     ]
   },
   {
     id: 'connection',
-    name: 'Connection',
+    name: 'Experiences & Outings',
     color: '#B56A55',
-    icon: 'Heart',
-    energy: 'neutral',
+    icon: 'Compass',
+    energy: 'restorative',
     subCategories: [
-      { id: 'connection-friends', name: 'Friends & Family' },
-      { id: 'connection-collab', name: 'Conversations' }
+      { id: 'connection-citywalk', name: 'Citywalk & Wandering' },
+      { id: 'connection-dining', name: 'Dining & Gatherings' },
+      { id: 'connection-trips', name: 'Trips & Excursions' },
+      { id: 'connection-friends', name: 'Friends & Conversations' }
+    ]
+  },
+  {
+    id: 'leisure',
+    name: 'Unwind & Culture',
+    color: '#588182',
+    icon: 'Coffee',
+    energy: 'restorative',
+    subCategories: [
+      { id: 'leisure-art', name: 'Film, Music & Art' },
+      { id: 'leisure-hobby', name: 'Games & Hobbies' },
+      { id: 'leisure-unwind', name: 'Slow Unwinding' }
     ]
   },
   {
     id: 'life',
     name: 'Life & Admin',
     color: '#A8884E',
-    icon: 'Compass',
+    icon: 'Briefcase',
     energy: 'low',
     subCategories: [
       { id: 'life-errands', name: 'Errands & Chores' },
       { id: 'life-commute', name: 'Commute' },
-      { id: 'life-planning', name: 'Planning' }
-    ]
-  },
-  {
-    id: 'leisure',
-    name: 'Rest & Leisure',
-    color: '#588182',
-    icon: 'Coffee',
-    energy: 'restorative',
-    subCategories: [
-      { id: 'leisure-unwind', name: 'Unwinding' },
-      { id: 'leisure-art', name: 'Film & Music' },
-      { id: 'leisure-quiet', name: 'Quiet Time' }
+      { id: 'life-planning', name: 'Planning & Inbox' }
     ]
   }
 ]
@@ -122,10 +132,19 @@ export const DEFAULT_ANCHORS: DailyAnchor[] = [
     enabled: true
   },
   {
+    id: 'anc_nap',
+    startMin: 780,
+    endMin: 825, // 13:00 - 13:45
+    title: 'Midday nap & reset',
+    categoryId: 'vitality',
+    subCategoryId: 'vitality-nap',
+    enabled: true
+  },
+  {
     id: 'anc_walk',
-    startMin: 1080,
-    endMin: 1125, // 18:00 - 18:45
-    title: 'Evening walk',
+    startMin: 1050,
+    endMin: 1095, // 17:30 - 18:15
+    title: 'Evening walk outdoors',
     categoryId: 'vitality',
     subCategoryId: 'vitality-move',
     enabled: true
@@ -134,21 +153,45 @@ export const DEFAULT_ANCHORS: DailyAnchor[] = [
 
 export const DEFAULT_GOALS: HorizonGoal[] = [
   {
-    id: 'goal_craft',
-    title: 'Engineering & Deep Build',
-    subtitle: 'Focused building and technical mastery without rushing',
+    id: 'goal_research',
+    title: 'Research & Lab Momentum',
+    subtitle: 'Experiments, code, papers & steady scientific craft',
     targetHours: 14,
     period: 'week',
     categoryIds: ['craft'],
-    subCategoryIds: ['craft-build', 'craft-deep'],
+    subCategoryIds: ['craft-exp', 'craft-papers', 'craft-write', 'craft-build'],
     keywords: [],
     color: '#4F6D8A',
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
-    id: 'goal_vitality',
-    title: 'Outdoor Movement & Walks',
-    subtitle: 'Sunlight, footsteps, and restoring physical clarity',
+    id: 'goal_coursework',
+    title: 'Coursework & Foundations',
+    subtitle: 'Building deep understanding across classes and core theory',
+    targetHours: 8,
+    period: 'week',
+    categoryIds: ['mind'],
+    subCategoryIds: ['mind-course', 'mind-study'],
+    keywords: [],
+    color: '#7C6482',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'goal_reading',
+    title: 'Independent Reading',
+    subtitle: 'Books and long-form essays beyond coursework & deadlines',
+    targetHours: 4,
+    period: 'week',
+    categoryIds: ['mind'],
+    subCategoryIds: ['mind-read'],
+    keywords: [],
+    color: '#5C6488',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  },
+  {
+    id: 'goal_walks',
+    title: 'Daylight Walks & Movement',
+    subtitle: 'Stepping outside daily to restore clarity and rhythm',
     targetHours: 4,
     period: 'week',
     categoryIds: ['vitality'],
@@ -158,15 +201,15 @@ export const DEFAULT_GOALS: HorizonGoal[] = [
     createdAt: '2026-01-01T00:00:00.000Z'
   },
   {
-    id: 'goal_mind',
-    title: 'Year of Deep Reading',
-    subtitle: 'Books and long-form essays that expand perspective',
-    targetHours: 100,
-    period: 'year',
-    categoryIds: ['mind'],
-    subCategoryIds: ['mind-read'],
+    id: 'goal_experiences',
+    title: 'Citywalks & Real-World Life',
+    subtitle: 'Gatherings, wandering new streets, dining & short trips',
+    targetHours: 10,
+    period: 'month',
+    categoryIds: ['connection'],
+    subCategoryIds: ['connection-citywalk', 'connection-dining', 'connection-trips'],
     keywords: [],
-    color: '#7C6482',
+    color: '#B56A55',
     createdAt: '2026-01-01T00:00:00.000Z'
   }
 ]
@@ -180,6 +223,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   todayColumns: 2,
   twoDayLeftRatio: 0.4,
   rightPaneWidth: 340,
+  sidebarCollapsed: false,
   showPlanTrack: false,
   nudgeIntervalMin: 0,
   launchAtLogin: false,

@@ -134,3 +134,17 @@
 - [x] Cleanly separate **Daily Review** (Personal Daily Journal + dedicated Evening AI Daily Review stored in `reviews/daily-YYYY-MM-DD.json`), **Weekly Review** (with own Saved Weeks archive shelf in `reviews/weekly-*.json`), and **Monthly Review** (with own Saved Chapters archive shelf in `reviews/monthly-*.json`) — never dumping weekly/monthly recaps into Daily Journal
 - [x] Fix `+ Prompt Template` click bug caused by premature `revision` reload race overwriting the journal draft & bouncing out of Edit mode; add outside-click close, auto-focus, and live `Saved` indicator
 - [x] Pass full Vitest suite (7 files / 20 tests), live Electron smoke test, package **Daymark v1.3.0**, and push to GitHub
+
+---
+
+## v1.4 — Adaptive Multi-Line Notes, Curated Research & Life Taxonomy & Architectural Polish
+
+### Phase 12 — Multi-Line Timeline Notes, Divergent Editorial Libraries & Ergonomic Refinement
+- [x] Render bottom-anchored, dynamically height-aware multi-line **Field Notes** inside timeline blocks (preserving line breaks & adjusting visible lines smoothly as block duration/density changes), plus 380ms live debounced auto-save in `TraceInspector`
+- [x] Upgrade Daily, Weekly & Monthly AI Review prompts for **divergent curiosity & wide-ranging knowledge** (`CURIOSITY · RABBIT HOLE`, true stories, essays, books) and upgrade Weekly & Monthly Reviews into full **Two-Pane Searchable Editorial Archive Libraries**
+- [x] Redesign default categories, daily anchors & Horizons into a balanced **Research & Life Taxonomy** (`Research & Lab`, `Study & Reading`, `Rest & Recharge`, `Experiences & Outings`, `Unwind & Culture`, `Life & Admin`) with 100% ID-compatible 1-click **Curated Preset** loaders
+- [x] De-clutter `Today` header into a calm 3-action bar (`Anchors` · `Plan My Day` · unified `View` popover) and add a **Collapsible Sidebar Icon Rail (`[`)**
+- [x] Add **Sub-Category quick switcher** inside timeline block right-click menu, keyboard **`Delete`/`Backspace`** removal, and actionable **`Undo`** toast
+- [x] Add full-lifecycle **Midnight Rollover** (30s check + `powerMonitor` system resume) and **Global Persistent Ongoing Trace** across all dates and views in `Titlebar`
+- [x] Add **In-Memory Vault Index Cache** with scoped `day / review / config` invalidation and granular renderer revisions for effortless multi-year scale
+- [x] Pass full Vitest suite, live Electron smoke test, package **Daymark v1.4.0**, and push to GitHub

@@ -42,13 +42,22 @@ describe('v1.3 Features — Separated Daily/Weekly/Monthly Reviews & Daytime Wor
                     'Walked outside before opening any feeds',
                     'Closed the afternoon without guilt'
                   ],
-                  spark: {
-                    kind: 'story',
-                    title: 'Charles Darwin’s Sandwalk',
-                    authorOrSource: 'Down House, Kent',
-                    body: 'Darwin solved his hardest problems not at his desk, but during slow gravel-path walks between short work blocks.',
-                    url: 'https://www.english-heritage.org.uk/visit/places/home-of-charles-darwin-down-house/'
-                  },
+                  sparks: [
+                    {
+                      kind: 'curiosity',
+                      title: 'Faraday’s Bookbinder Notebooks',
+                      authorOrSource: 'Royal Institution Archive',
+                      body: 'Before inventing the first electric motor, Michael Faraday taught himself electromagnetism by reading the encyclopedias he bound by hand.',
+                      url: 'https://en.wikipedia.org/wiki/Michael_Faraday'
+                    },
+                    {
+                      kind: 'story',
+                      title: 'Charles Darwin’s Sandwalk',
+                      authorOrSource: 'Down House, Kent',
+                      body: 'Darwin solved his hardest problems not at his desk, but during slow gravel-path walks between short work blocks.',
+                      url: 'https://www.english-heritage.org.uk/visit/places/home-of-charles-darwin-down-house/'
+                    }
+                  ],
                   closingNote: 'Rest tonight — tomorrow only asks for one honest start.'
                 })
               }
@@ -75,7 +84,9 @@ describe('v1.3 Features — Separated Daily/Weekly/Monthly Reviews & Daytime Wor
     expect(daily.date).toBe(day.date)
     expect(daily.headlineSuggestion).toBe('Quiet Focus Through Winter Rain')
     expect(daily.microWins).toHaveLength(2)
-    expect(daily.spark?.title).toBe('Charles Darwin’s Sandwalk')
+    expect(daily.sparks).toHaveLength(2)
+    expect(daily.sparks?.[0].kind).toBe('curiosity')
+    expect(daily.spark?.title).toBe('Faraday’s Bookbinder Notebooks')
     expect(daily.spark?.url).toContain('https://')
 
     await vault.saveDailyReview(daily)

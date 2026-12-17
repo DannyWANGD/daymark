@@ -13,7 +13,8 @@ import type {
   HorizonGoal,
   MediaAttachment,
   PlanBlock,
-  TraceEntry
+  TraceEntry,
+  VaultChangePayload
 } from '@shared/types'
 
 export type NavView = 'today' | 'chronicle' | 'review' | 'horizons' | 'pillars' | 'settings'
@@ -21,6 +22,19 @@ export type NavView = 'today' | 'chronicle' | 'review' | 'horizons' | 'pillars' 
 interface ToastState {
   id: number
   message: string
+  actionLabel?: string
+  onAction?: () => void
+}
+
+interface ToastOptions {
+  actionLabel?: string
+  onAction?: () => void
+  durationMs?: number
+}
+
+interface OngoingTraceInfo {
+  date: string
+  trace: TraceEntry
 }
 
 interface UndoEntry {
@@ -40,9 +54,11 @@ interface DaymarkState {
   availableDates: string[]
 
   activeView: NavView
+  todayKey: string
   selectedDate: string
   day: DayRecord | null
   companionDay: DayRecord | null // Previous day shown beside selectedDate in 2-Day mode
+  ongoingTrace: OngoingTraceInfo | null // Always tracks today's active trace across all dates & views
   calendarEvents: CalendarOverlayEvent[]
 
   selectedTraceId: string | null
@@ -54,11 +70,16 @@ interface DaymarkState {
   redoStack: UndoEntry[]
   toast: ToastState | null
   revision: number
+  dayRevision: number
+  reviewRevision: number
+  configRevision: number
 
   bootstrap: () => Promise<void>
   initializeVault: (vaultPath: string, seedSample: boolean) => Promise<void>
   setActiveView: (view: NavView) => void
   selectDate: (date: string, openTodayView?: boolean) => Promise<void>
+  handleVaultChanged: (payload: VaultChangePayload) => Promise<void>
+  checkMidnightRollover: () => Promise<void>
   reloadSelectedDay: () => Promise<void>
   selectTrace: (traceId: string | null, dateOverride?: string) => void
   setRightPaneMode: (mode: 'stream' | 'inspector') => void
@@ -127,9 +148,17 @@ interface DaymarkState {
   toggleTheme: () => Promise<void>
   togglePlanTrack: () => Promise<void>
   toggleTodayColumns: () => Promise<void>
+  toggleSidebarCollapsed: () => Promise<void>
   cycleFontPreset: () => Promise<void>
-  showToast: (message: string) => void
+  showToast: (message: string, options?: ToastOptions) => void
+  dismissToast: () => void
   applyBootstrap: (b: AppBootstrap) => void
+}
+
+function extractOngoing(day: DayRecord | null): OngoingTraceInfo | null {
+  if (!day) return null
+  const active = day.traces.find((t) => t.isOngoing)
+  return active ? { date: day.date, trace: active } : null
 }
 
 function applyAppearanceToDocument(settings: Pick<AppSettings, 'theme' | 'fontPreset'>): void {
@@ -149,9 +178,11 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   availableDates: [],
 
   activeView: 'today',
+  todayKey: toDateKey(),
   selectedDate: toDateKey(),
   day: null,
   companionDay: null,
+  ongoingTrace: null,
   calendarEvents: [],
 
   selectedTraceId: null,
@@ -163,6 +194,9 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   redoStack: [],
   toast: null,
   revision: 0,
+  dayRevision: 0,
+  reviewRevision: 0,
+  configRevision: 0,
 
   applyBootstrap: (b) => {
     applyAppearanceToDocument(b.settings)
@@ -184,16 +218,25 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       const b = await window.daymark.getBootstrap()
       get().applyBootstrap(b)
       if (b.vaultPath) {
+        const nowToday = toDateKey()
         const sel = get().selectedDate
         const prev = addDays(sel, -1)
-        const [day, companionDay, calendarEvents] = await Promise.all([
+        const [day, companionDay, todayRec, calendarEvents] = await Promise.all([
           window.daymark.loadDay(sel),
           window.daymark.loadDay(prev),
+          sel === nowToday ? Promise.resolve(null) : window.daymark.loadDay(nowToday),
           b.hasCalendarIcs ? window.daymark.loadCalendarEvents(prev, sel) : Promise.resolve([])
         ])
-        set({ day, companionDay, calendarEvents, loading: false })
+        set({
+          todayKey: nowToday,
+          day,
+          companionDay,
+          ongoingTrace: extractOngoing(sel === nowToday ? day : todayRec),
+          calendarEvents,
+          loading: false
+        })
       } else {
-        set({ day: null, companionDay: null, calendarEvents: [], loading: false })
+        set({ day: null, companionDay: null, ongoingTrace: null, calendarEvents: [], loading: false })
       }
     } catch (err) {
       console.error('Bootstrap failed:', err)
@@ -212,9 +255,11 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       window.daymark.loadDay(prevKey)
     ])
     set({
+      todayKey,
       selectedDate: todayKey,
       day,
       companionDay,
+      ongoingTrace: extractOngoing(day),
       loading: false,
       activeView: 'today',
       undoStack: [],
@@ -244,13 +289,104 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     }
   },
 
+  handleVaultChanged: async (payload) => {
+    const { vaultPath, selectedDate, todayKey } = get()
+    if (!vaultPath) return
+    const scope = payload?.scope || 'all'
+
+    // Scoped fast-paths: editing a review does NOT re-read Today or config; editing a day does NOT re-scan reviews!
+    if (scope === 'review') {
+      set((s) => ({ reviewRevision: s.reviewRevision + 1 }))
+      return
+    }
+
+    if (scope === 'config') {
+      const bootstrap = await window.daymark.getBootstrap()
+      const compDate = addDays(selectedDate, -1)
+      const calendarEvents = bootstrap.hasCalendarIcs
+        ? await window.daymark.loadCalendarEvents(compDate, selectedDate)
+        : []
+      applyAppearanceToDocument(bootstrap.settings)
+      set((s) => ({
+        categories: bootstrap.categories,
+        anchors: bootstrap.anchors || DEFAULT_ANCHORS,
+        goals: bootstrap.goals || DEFAULT_GOALS,
+        hasCalendarIcs: Boolean(bootstrap.hasCalendarIcs),
+        settings: bootstrap.settings,
+        calendarEvents,
+        configRevision: s.configRevision + 1
+      }))
+      return
+    }
+
+    if (scope === 'day') {
+      const compDate = addDays(selectedDate, -1)
+      const changedDate = payload.date
+      const touchesSelected = !changedDate || changedDate === selectedDate
+      const touchesCompanion = !changedDate || changedDate === compDate
+      const touchesToday = !changedDate || changedDate === todayKey
+
+      const [nextDay, nextComp, nextToday, dates] = await Promise.all([
+        touchesSelected ? window.daymark.loadDay(selectedDate) : Promise.resolve(get().day),
+        touchesCompanion ? window.daymark.loadDay(compDate) : Promise.resolve(get().companionDay),
+        touchesToday && !touchesSelected ? window.daymark.loadDay(todayKey) : Promise.resolve(null),
+        window.daymark.listDates()
+      ])
+
+      const ongoingSource =
+        selectedDate === todayKey
+          ? nextDay
+          : compDate === todayKey
+            ? nextComp
+            : nextToday
+      set((s) => ({
+        day: nextDay,
+        companionDay: nextComp,
+        ongoingTrace: touchesToday ? extractOngoing(ongoingSource) : s.ongoingTrace,
+        availableDates: dates,
+        revision: s.revision + 1,
+        dayRevision: s.dayRevision + 1
+      }))
+      return
+    }
+
+    await get().reloadSelectedDay()
+  },
+
+  checkMidnightRollover: async () => {
+    const freshToday = toDateKey()
+    const { todayKey, selectedDate, vaultPath } = get()
+    if (freshToday === todayKey) return
+
+    const wasViewingOldToday = selectedDate === todayKey
+    set({ todayKey: freshToday })
+
+    if (!vaultPath) return
+
+    if (wasViewingOldToday) {
+      await get().selectDate(freshToday)
+      const dayRec = get().day
+      set({ ongoingTrace: extractOngoing(dayRec) })
+      const pretty = new Date(`${freshToday}T12:00:00`).toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric'
+      })
+      get().showToast(`Good morning — stepped into ${pretty}`)
+    } else {
+      const todayRec = await window.daymark.loadDay(freshToday)
+      set({ ongoingTrace: extractOngoing(todayRec) })
+    }
+  },
+
   reloadSelectedDay: async () => {
-    const { vaultPath, selectedDate } = get()
+    const { vaultPath, selectedDate, todayKey } = get()
     if (!vaultPath) return
     const compDate = addDays(selectedDate, -1)
-    const [day, companionDay, dates, bootstrap] = await Promise.all([
+    const [day, companionDay, todayRec, dates, bootstrap] = await Promise.all([
       window.daymark.loadDay(selectedDate),
       window.daymark.loadDay(compDate),
+      selectedDate === todayKey ? Promise.resolve(null) : window.daymark.loadDay(todayKey),
       window.daymark.listDates(),
       window.daymark.getBootstrap()
     ])
@@ -261,6 +397,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     set((s) => ({
       day,
       companionDay,
+      ongoingTrace: extractOngoing(selectedDate === todayKey ? day : todayRec),
       calendarEvents,
       availableDates: dates,
       categories: bootstrap.categories,
@@ -268,7 +405,10 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       goals: bootstrap.goals || DEFAULT_GOALS,
       hasCalendarIcs: Boolean(bootstrap.hasCalendarIcs),
       settings: bootstrap.settings,
-      revision: s.revision + 1
+      revision: s.revision + 1,
+      dayRevision: s.dayRevision + 1,
+      reviewRevision: s.reviewRevision + 1,
+      configRevision: s.configRevision + 1
     }))
   },
 
@@ -330,46 +470,53 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     const saved = await window.daymark.saveDay(nextDay)
     const dates = get().availableDates
     const nextDates = dates.includes(saved.date) ? dates : [...dates, saved.date].sort()
+    const isTodaySaved = saved.date === get().todayKey
     // Increment revision ONLY AFTER disk write has atomically completed!
     set((s) => ({
       day: s.day?.date === saved.date ? saved : s.day,
       companionDay: s.companionDay?.date === saved.date ? saved : s.companionDay,
+      ongoingTrace: isTodaySaved ? extractOngoing(saved) : s.ongoingTrace,
       availableDates: nextDates,
-      revision: s.revision + 1
+      revision: s.revision + 1,
+      dayRevision: s.dayRevision + 1
     }))
   },
 
   undo: async () => {
-    const { undoStack, redoStack } = get()
+    const { undoStack, redoStack, todayKey } = get()
     if (undoStack.length === 0) return
     const last = undoStack[undoStack.length - 1]
     const current = get().getDayRecord(last.date)
     set((s) => ({
       day: s.day?.date === last.date ? last.snapshot : s.day,
       companionDay: s.companionDay?.date === last.date ? last.snapshot : s.companionDay,
+      ongoingTrace: last.date === todayKey ? extractOngoing(last.snapshot) : s.ongoingTrace,
       undoStack: undoStack.slice(0, -1),
       redoStack: current
         ? [...redoStack.slice(-39), { date: last.date, snapshot: structuredClone(current) }]
         : redoStack,
-      revision: s.revision + 1
+      revision: s.revision + 1,
+      dayRevision: s.dayRevision + 1
     }))
     await window.daymark.saveDay(last.snapshot)
     get().showToast('Undid last change')
   },
 
   redo: async () => {
-    const { redoStack, undoStack } = get()
+    const { redoStack, undoStack, todayKey } = get()
     if (redoStack.length === 0) return
     const next = redoStack[redoStack.length - 1]
     const current = get().getDayRecord(next.date)
     set((s) => ({
       day: s.day?.date === next.date ? next.snapshot : s.day,
       companionDay: s.companionDay?.date === next.date ? next.snapshot : s.companionDay,
+      ongoingTrace: next.date === todayKey ? extractOngoing(next.snapshot) : s.ongoingTrace,
       redoStack: redoStack.slice(0, -1),
       undoStack: current
         ? [...undoStack.slice(-39), { date: next.date, snapshot: structuredClone(current) }]
         : undoStack,
-      revision: s.revision + 1
+      revision: s.revision + 1,
+      dayRevision: s.dayRevision + 1
     }))
     await window.daymark.saveDay(next.snapshot)
     get().showToast('Redid change')
@@ -459,11 +606,17 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     const dateKey = targetDate || get().selectedDate
     const record = get().getDayRecord(dateKey)
     if (!record) return
+    const target = record.traces.find((t) => t.id === traceId)
     const traces = record.traces.filter((t) => t.id !== traceId)
     await get().commitDayChange({ ...record, traces }, true)
     if (get().selectedTraceId === traceId) {
       set({ selectedTraceId: null, rightPaneMode: 'stream' })
     }
+    get().showToast(`Removed "${target?.title || 'trace'}"`, {
+      actionLabel: 'Undo',
+      onAction: () => void get().undo(),
+      durationMs: 4600
+    })
   },
 
   submitStreamLine: async (rawInput, fallbackCategoryId, subCategoryId) => {
@@ -508,11 +661,12 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   },
 
   stopOngoingTrace: async (offsetMinutes = 0) => {
-    const day = get().day
-    if (!day) return
+    const todayKey = get().todayKey
+    const todayRecord = get().getDayRecord(todayKey) || (await window.daymark.loadDay(todayKey))
+    if (!todayRecord) return
     const endAt = Math.max(5, getNowMinutes() - Math.max(0, offsetMinutes))
-    const traces = closeOngoingTraces(day.traces, endAt)
-    await get().commitDayChange({ ...day, traces }, true)
+    const traces = closeOngoingTraces(todayRecord.traces, endAt)
+    await get().commitDayChange({ ...todayRecord, traces }, true)
     get().showToast(
       offsetMinutes > 0
         ? `Completed trace (${offsetMinutes}m ago)`
@@ -571,8 +725,14 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     const dateKey = targetDate || get().selectedDate
     const record = get().getDayRecord(dateKey)
     if (!record) return
+    const target = (record.plans || []).find((p) => p.id === planId)
     const plans = (record.plans || []).filter((p) => p.id !== planId)
     await get().commitDayChange({ ...record, plans }, true)
+    get().showToast(`Removed plan "${target?.title || 'block'}"`, {
+      actionLabel: 'Undo',
+      onAction: () => void get().undo(),
+      durationMs: 4200
+    })
   },
 
   promotePlanToActual: async (planId, targetDate) => {
@@ -675,13 +835,13 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
 
   saveAnchors: async (anchors) => {
     const saved = await window.daymark.saveAnchors(anchors)
-    set((s) => ({ anchors: saved, revision: s.revision + 1 }))
+    set((s) => ({ anchors: saved, configRevision: s.configRevision + 1 }))
     get().showToast('Saved daily anchors')
   },
 
   saveGoals: async (goals) => {
     const saved = await window.daymark.saveGoals(goals)
-    set((s) => ({ goals: saved, revision: s.revision + 1 }))
+    set((s) => ({ goals: saved, configRevision: s.configRevision + 1 }))
     get().showToast('Saved horizons')
   },
 
@@ -721,14 +881,14 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
 
   saveCategories: async (categories) => {
     const saved = await window.daymark.saveCategories(categories)
-    set((s) => ({ categories: saved, revision: s.revision + 1 }))
+    set((s) => ({ categories: saved, configRevision: s.configRevision + 1 }))
     get().showToast('Saved categories')
   },
 
   saveSettings: async (settings) => {
     const saved = await window.daymark.saveSettings(settings)
     applyAppearanceToDocument(saved)
-    set((s) => ({ settings: saved, revision: s.revision + 1 }))
+    set((s) => ({ settings: saved, configRevision: s.configRevision + 1 }))
   },
 
   toggleTheme: async () => {
@@ -762,6 +922,18 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     }
   },
 
+  toggleSidebarCollapsed: async () => {
+    const current = get().settings
+    const nextSettings: AppSettings = {
+      ...current,
+      sidebarCollapsed: !current.sidebarCollapsed
+    }
+    set({ settings: nextSettings })
+    if (get().vaultPath) {
+      await window.daymark.saveSettings(nextSettings)
+    }
+  },
+
   cycleFontPreset: async () => {
     const order: AppSettings['fontPreset'][] = ['editorial', 'atelier', 'swiss']
     const labels: Record<AppSettings['fontPreset'], string> = {
@@ -781,13 +953,23 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     get().showToast(`Typography: ${labels[nextPreset]}`)
   },
 
-  showToast: (message) => {
+  showToast: (message, options) => {
     const id = Date.now()
-    set({ toast: { id, message } })
+    const duration = options?.durationMs ?? (options?.actionLabel ? 4500 : 2600)
+    set({
+      toast: {
+        id,
+        message,
+        actionLabel: options?.actionLabel,
+        onAction: options?.onAction
+      }
+    })
     setTimeout(() => {
       if (get().toast?.id === id) {
         set({ toast: null })
       }
-    }, 2600)
-  }
+    }, duration)
+  },
+
+  dismissToast: () => set({ toast: null })
 }))

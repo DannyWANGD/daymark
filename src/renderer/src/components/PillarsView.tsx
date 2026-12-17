@@ -1,6 +1,6 @@
 import { Anchor, BookOpen, Download, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { CATEGORY_ICONS, DEFAULT_CATEGORIES, MINERAL_PALETTE } from '@shared/defaults'
+import { CATEGORY_ICONS, DEFAULT_ANCHORS, DEFAULT_CATEGORIES, MINERAL_PALETTE } from '@shared/defaults'
 import { createId, formatMin, hexToRgba, parseTimeStr, toDateKey } from '@shared/time'
 import type { Category, DailyAnchor, EnergyLevel, ExportRequest } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
@@ -145,12 +145,18 @@ export function PillarsView() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => void commit(DEFAULT_CATEGORIES)}
+            onClick={() => {
+              void commit(DEFAULT_CATEGORIES)
+              setAnchorDrafts(DEFAULT_ANCHORS)
+              void saveAnchors(DEFAULT_ANCHORS)
+              showToast('Applied Research & Life categories & anchors preset')
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
             style={{ borderColor: 'var(--border-hairline)' }}
+            title="Apply curated Research & Life pillars + anchors (keeps existing trace colors intact)"
           >
             <RotateCcw size={13} />
-            <span>Reset Defaults</span>
+            <span>Apply Curated Preset</span>
           </button>
           <button
             type="button"

@@ -6,7 +6,8 @@ import type {
   DaymarkAPI,
   DayRecord,
   ExportRequest,
-  HorizonGoal
+  HorizonGoal,
+  VaultChangePayload
 } from '@shared/types'
 
 const api: DaymarkAPI = {
@@ -81,13 +82,20 @@ const api: DaymarkAPI = {
   hideQuickTrace: () => ipcRenderer.invoke('daymark:hide-quick-trace'),
   openQuickTrace: () => ipcRenderer.invoke('daymark:open-quick-trace'),
 
-  onVaultChanged: (listener: (payload: { date?: string }) => void) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, payload: { date?: string }) => {
+  onVaultChanged: (listener: (payload: VaultChangePayload) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: VaultChangePayload) => {
       listener(payload)
     }
     ipcRenderer.on('daymark:vault-changed', wrapped)
     return () => {
       ipcRenderer.removeListener('daymark:vault-changed', wrapped)
+    }
+  },
+  onSystemResume: (listener: () => void) => {
+    const wrapped = () => listener()
+    ipcRenderer.on('daymark:system-resume', wrapped)
+    return () => {
+      ipcRenderer.removeListener('daymark:system-resume', wrapped)
     }
   }
 }

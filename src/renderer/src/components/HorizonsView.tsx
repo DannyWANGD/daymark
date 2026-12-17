@@ -1,6 +1,6 @@
-import { Plus, Tag, Target, Trash2 } from 'lucide-react'
+import { Plus, RotateCcw, Tag, Target, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { MINERAL_PALETTE } from '@shared/defaults'
+import { DEFAULT_CATEGORIES, DEFAULT_GOALS, MINERAL_PALETTE } from '@shared/defaults'
 import { addDays, createId, formatDuration, getWeekDates, hexToRgba, toDateKey } from '@shared/time'
 import type { Category, DayRecord, HorizonGoal, HorizonPeriod, TraceEntry } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
@@ -44,7 +44,7 @@ export function traceMatchesHorizon(
 }
 
 export function HorizonsView() {
-  const { goals, saveGoals, categories, saveCategories, revision } = useDaymarkStore()
+  const { goals, saveGoals, categories, saveCategories, dayRevision, showToast } = useDaymarkStore()
   const [drafts, setDrafts] = useState<HorizonGoal[]>(goals)
   const [yearDays, setYearDays] = useState<DayRecord[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -68,7 +68,7 @@ export function HorizonsView() {
     return () => {
       active = false
     }
-  }, [currentYear, revision])
+  }, [currentYear, dayRevision])
 
   const subLookup = useMemo(() => {
     const map = new Map<string, { subName: string; parent: Category }>()
@@ -206,15 +206,38 @@ export function HorizonsView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={addHorizon}
-          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer"
-          style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
-        >
-          <Plus size={14} />
-          <span>New Horizon</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              // Ensure curated sub-categories exist if user hasn't updated pillars yet
+              const existingSubIds = new Set(categories.flatMap((c) => c.subCategories.map((s) => s.id)))
+              const missingAny = DEFAULT_GOALS.some((g) =>
+                (g.subCategoryIds || []).some((sid) => !existingSubIds.has(sid))
+              )
+              if (missingAny) {
+                void saveCategories(DEFAULT_CATEGORIES)
+              }
+              void commit(DEFAULT_GOALS)
+              showToast('Loaded curated Research & Life Horizons')
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            style={{ borderColor: 'var(--border-hairline)' }}
+            title="Load curated Research, Coursework, Reading, Walks & Experiences horizons"
+          >
+            <RotateCcw size={13} />
+            <span>Load Curated Preset</span>
+          </button>
+          <button
+            type="button"
+            onClick={addHorizon}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer"
+            style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
+          >
+            <Plus size={14} />
+            <span>New Horizon</span>
+          </button>
+        </div>
       </div>
 
       {/* Body */}

@@ -5,8 +5,7 @@ import {
   formatMin,
   getEffectiveEndMin,
   getNowMinutes,
-  hexToRgba,
-  toDateKey
+  hexToRgba
 } from '@shared/time'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { CategoryIcon } from './CategoryIcon'
@@ -14,6 +13,7 @@ import { CategoryIcon } from './CategoryIcon'
 export function StreamPane() {
   const {
     day,
+    todayKey,
     selectedDate,
     categories,
     goals,
@@ -50,7 +50,7 @@ export function StreamPane() {
     }
   }, [categories, fallbackCatId])
 
-  const isToday = selectedDate === toDateKey()
+  const isToday = selectedDate === todayKey
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories])
   const selectedCat = catMap.get(fallbackCatId) || categories[0]
   const traces = day?.traces || []

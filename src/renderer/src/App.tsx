@@ -31,25 +31,48 @@ function MainShell() {
     setActiveView,
     selectedDate,
     selectDate,
+    selectedTraceId,
+    deleteTrace,
     bootstrap,
-    reloadSelectedDay,
+    handleVaultChanged,
+    checkMidnightRollover,
     undo,
     redo,
     toggleTheme,
     togglePlanTrack,
+    toggleSidebarCollapsed,
     setCommandPaletteOpen,
-    toast
+    toast,
+    dismissToast
   } = useDaymarkStore()
 
   useEffect(() => {
     void bootstrap()
-    const unsubscribe = window.daymark.onVaultChanged(() => {
-      void reloadSelectedDay()
+    const unsubscribeVault = window.daymark.onVaultChanged((payload) => {
+      void handleVaultChanged(payload)
     })
-    return () => unsubscribe()
+    const unsubscribeResume = window.daymark.onSystemResume(() => {
+      void checkMidnightRollover()
+    })
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void checkMidnightRollover()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    const midnightPoll = setInterval(() => {
+      void checkMidnightRollover()
+    }, 30000)
+
+    return () => {
+      unsubscribeVault()
+      unsubscribeResume()
+      document.removeEventListener('visibilitychange', onVisible)
+      clearInterval(midnightPoll)
+    }
   }, [])
 
-  // Keyboard mastery: 1-6 views, Left/Right day step, T today, S Plan track, D theme, Ctrl+P palette, Ctrl+K quick trace, Ctrl+Z/Y undo
+  // Keyboard mastery: 1-6 views, [ sidebar, Left/Right day step, T today, S Plan track, D theme, Delete trace, Ctrl+P palette, Ctrl+K quick trace, Ctrl+Z/Y undo
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null
@@ -85,12 +108,19 @@ function MainShell() {
       }
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
 
+      if ((e.key === 'Delete' || e.key === 'Backspace') && activeView === 'today' && selectedTraceId) {
+        e.preventDefault()
+        void deleteTrace(selectedTraceId)
+        return
+      }
+
       if (e.key === '1') setActiveView('today')
       else if (e.key === '2') setActiveView('chronicle')
       else if (e.key === '3') setActiveView('review')
       else if (e.key === '4') setActiveView('horizons')
       else if (e.key === '5') setActiveView('pillars')
       else if (e.key === '6') setActiveView('settings')
+      else if (e.key === '[') void toggleSidebarCollapsed()
       else if (e.key.toLowerCase() === 'd') void toggleTheme()
       else if (e.key.toLowerCase() === 's' && activeView === 'today') void togglePlanTrack()
       else if (e.key.toLowerCase() === 't' && activeView === 'today') void selectDate(toDateKey())
@@ -100,7 +130,7 @@ function MainShell() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeView, selectedDate])
+  }, [activeView, selectedDate, selectedTraceId])
 
   if (loading) {
     return (
@@ -140,7 +170,9 @@ function MainShell() {
 
       {toast && (
         <div
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium border pointer-events-none"
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium border flex items-center gap-3 ${
+            toast.actionLabel ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
           style={{
             backgroundColor: 'var(--ink-primary)',
             color: 'var(--bg-surface)',
@@ -148,7 +180,23 @@ function MainShell() {
             boxShadow: 'var(--shadow-float)'
           }}
         >
-          {toast.message}
+          <span>{toast.message}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.onAction?.()
+                dismissToast()
+              }}
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-opacity hover:opacity-85 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-meridian)',
+                color: '#FFFFFF'
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

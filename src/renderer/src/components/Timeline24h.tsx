@@ -10,8 +10,7 @@ import {
   getEffectiveEndMin,
   getNowMinutes,
   hexToRgba,
-  snapMinute,
-  toDateKey
+  snapMinute
 } from '@shared/time'
 import type {
   CalendarOverlayEvent,
@@ -196,6 +195,7 @@ export function Timeline24h() {
   const {
     day,
     companionDay,
+    todayKey,
     selectedDate,
     selectDate,
     categories,
@@ -259,7 +259,6 @@ export function Timeline24h() {
 
   const hourHeight = DENSITY_PX[settings.timelineDensity] || 60
   const totalHeight = hourHeight * 24
-  const todayKey = toDateKey()
   const isDark = settings.theme === 'obsidian'
   const showPlan = Boolean(settings.showPlanTrack)
   const twoDayMode = (settings.todayColumns ?? 2) === 2
@@ -817,6 +816,7 @@ export function Timeline24h() {
                     {/* Rendered Actual Trace Blocks */}
                     {positioned.map(({ trace, effectiveEnd, col, totalCols }) => {
                       const cat = catMap.get(trace.categoryId) || categories[0]
+                      const sub = cat?.subCategories.find((s) => s.id === trace.subCategoryId)
                       const color = cat?.color || '#4F6D8A'
                       const isSelected = selectedTraceId === trace.id && selectedDate === date
                       const activeDrag =
@@ -834,10 +834,18 @@ export function Timeline24h() {
 
                       const top = minToPx(displayStart)
                       const height = Math.max(22, minToPx(displayEnd - displayStart))
+                      const cardHeight = height - 2
                       const durationMin = Math.max(5, displayEnd - displayStart)
                       const widthPct = 100 / totalCols
                       const leftPct = col * widthPct
-                      const compactCard = height < 36
+                      const compactCard = cardHeight < 36
+                      const trimmedNote = trace.note?.trim() || ''
+                      // Dynamic multi-line Field Notes budget anchored near bottom of card:
+                      // Reserve ~43px for top/bottom padding, title row, footer meta row & subtle gap.
+                      const noteMaxLines =
+                        !compactCard && trimmedNote
+                          ? Math.min(14, Math.max(0, Math.floor((cardHeight - 42) / 15)))
+                          : 0
                       const isInlineEditing =
                         inlineEdit?.date === date && inlineEdit?.traceId === trace.id
 
@@ -914,13 +922,14 @@ export function Timeline24h() {
 
                           {/* Block Content */}
                           <div
-                            className={`pl-3 pr-2 h-full flex ${
+                            className={`pl-3 pr-2.5 h-full flex ${
                               compactCard
                                 ? 'flex-row items-center justify-between gap-1.5'
-                                : 'flex-col justify-between py-1.5'
+                                : 'flex-col py-1'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 min-w-0">
+                            {/* Top Row: Category Icon + Title */}
+                            <div className="flex items-center gap-1.5 min-w-0 shrink-0 leading-[16px]">
                               {trace.isOngoing && isToday ? (
                                 <span
                                   className="w-1.5 h-1.5 rounded-full animate-pulse-gentle shrink-0"
@@ -961,19 +970,38 @@ export function Timeline24h() {
                               )}
                             </div>
 
-                            <div className="flex items-center justify-between gap-1.5 shrink-0">
-                              {!compactCard && (
-                                <span className="text-[10.5px] text-[var(--ink-secondary)] truncate">
-                                  {cat?.name}
-                                  {trace.note?.trim() ? ` · ${trace.note.trim()}` : ''}
-                                </span>
-                              )}
+                            {/* Bottom-Anchored Stack: Adaptive Multi-Line Field Notes + Footer Metadata */}
+                            {compactCard ? (
                               <span className="font-mono-horology text-[10px] text-[var(--ink-secondary)] shrink-0">
-                                {compactCard
-                                  ? formatDuration(durationMin)
-                                  : `${formatMin(displayStart)}–${formatMin(displayEnd)} · ${formatDuration(durationMin)}`}
+                                {formatDuration(durationMin)}
                               </span>
-                            </div>
+                            ) : (
+                              <div className="mt-auto pt-0.5 flex flex-col gap-0.5 min-h-0">
+                                {noteMaxLines > 0 && (
+                                  <p
+                                    className="text-[11px] leading-[15px] text-[var(--ink-primary)]/78 whitespace-pre-line break-words overflow-hidden"
+                                    style={{
+                                      display: '-webkit-box',
+                                      WebkitBoxOrient: 'vertical',
+                                      WebkitLineClamp: noteMaxLines
+                                    }}
+                                  >
+                                    {trimmedNote}
+                                  </p>
+                                )}
+
+                                <div className="flex items-center justify-between gap-2 shrink-0 leading-[13px]">
+                                  <span className="text-[10px] text-[var(--ink-secondary)] truncate">
+                                    {cat?.name}
+                                    {sub ? ` · ${sub.name}` : ''}
+                                    {noteMaxLines === 0 && trimmedNote ? ` · ${trimmedNote}` : ''}
+                                  </span>
+                                  <span className="font-mono-horology text-[10px] text-[var(--ink-secondary)] shrink-0">
+                                    {`${formatMin(displayStart)}–${formatMin(displayEnd)} · ${formatDuration(durationMin)}`}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
                           </div>
 
                           {/* Bottom Resize Handle */}
@@ -1029,88 +1057,156 @@ export function Timeline24h() {
       {contextMenu && (
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="fixed z-50 w-52 rounded-xl border p-1.5 text-xs space-y-0.5"
+          className="fixed z-50 w-60 rounded-xl border p-1.5 text-xs space-y-0.5"
           style={{
-            left: Math.min(window.innerWidth - 220, contextMenu.x),
-            top: Math.min(window.innerHeight - 280, contextMenu.y),
+            left: Math.min(window.innerWidth - 252, contextMenu.x),
+            top: Math.min(window.innerHeight - 360, contextMenu.y),
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-strong)',
             boxShadow: 'var(--shadow-float)'
           }}
         >
-          {contextMenu.trace && (
-            <>
-              <div className="px-2 py-1 text-[10px] font-mono-horology uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
-                Switch Category
-              </div>
-              <div className="grid grid-cols-2 gap-1 px-1 pb-1.5 border-b" style={{ borderColor: 'var(--border-hairline)' }}>
-                {categories.map((c) => {
-                  const active = contextMenu.trace?.categoryId === c.id
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        void updateTrace(
-                          contextMenu.trace!.id,
-                          { categoryId: c.id, subCategoryId: null },
-                          true,
-                          contextMenu.date
+          {contextMenu.trace && (() => {
+            const activeCtxCat = catMap.get(contextMenu.trace.categoryId) || categories[0]
+            return (
+              <>
+                <div className="px-2 py-1 text-[10px] font-mono-horology uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
+                  Category
+                </div>
+                <div className="grid grid-cols-2 gap-1 px-1 pb-1.5 border-b" style={{ borderColor: 'var(--border-hairline)' }}>
+                  {categories.map((c) => {
+                    const active = contextMenu.trace?.categoryId === c.id
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          const updatedTrace: TraceEntry = {
+                            ...contextMenu.trace!,
+                            categoryId: c.id,
+                            subCategoryId: null
+                          }
+                          void updateTrace(
+                            contextMenu.trace!.id,
+                            { categoryId: c.id, subCategoryId: null },
+                            true,
+                            contextMenu.date
+                          )
+                          setContextMenu({ ...contextMenu, trace: updatedTrace })
+                        }}
+                        className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] hover:bg-[var(--bg-subtle)] cursor-pointer truncate"
+                        style={{ color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)' }}
+                      >
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
+                        <span className="truncate">{c.name}</span>
+                        {active && <Check size={10} className="ml-auto shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Granular Sub-Category Quick Switcher */}
+                {activeCtxCat && activeCtxCat.subCategories.length > 0 && (
+                  <div className="px-1 py-1.5 border-b space-y-1" style={{ borderColor: 'var(--border-hairline)' }}>
+                    <div className="px-1 text-[10px] font-mono-horology uppercase tracking-[0.08em] text-[var(--ink-tertiary)]">
+                      Sub-Category · {activeCtxCat.name}
+                    </div>
+                    <div className="flex flex-wrap gap-1 px-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void updateTrace(
+                            contextMenu.trace!.id,
+                            { subCategoryId: null },
+                            true,
+                            contextMenu.date
+                          )
+                          setContextMenu(null)
+                        }}
+                        className="px-2 py-0.5 rounded-md text-[10.5px] border transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: !contextMenu.trace.subCategoryId ? 'var(--ink-primary)' : 'transparent',
+                          borderColor: !contextMenu.trace.subCategoryId ? 'var(--ink-primary)' : 'var(--border-hairline)',
+                          color: !contextMenu.trace.subCategoryId ? 'var(--bg-surface)' : 'var(--ink-secondary)'
+                        }}
+                      >
+                        General
+                      </button>
+                      {activeCtxCat.subCategories.map((sub) => {
+                        const subActive = contextMenu.trace?.subCategoryId === sub.id
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              void updateTrace(
+                                contextMenu.trace!.id,
+                                { subCategoryId: sub.id },
+                                true,
+                                contextMenu.date
+                              )
+                              setContextMenu(null)
+                            }}
+                            className="px-2 py-0.5 rounded-md text-[10.5px] border transition-colors cursor-pointer"
+                            style={{
+                              backgroundColor: subActive ? hexToRgba(activeCtxCat.color, 0.2) : 'transparent',
+                              borderColor: subActive ? activeCtxCat.color : 'var(--border-hairline)',
+                              color: subActive ? 'var(--ink-primary)' : 'var(--ink-secondary)'
+                            }}
+                          >
+                            {sub.name}
+                          </button>
                         )
-                        setContextMenu(null)
-                      }}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] hover:bg-[var(--bg-subtle)] cursor-pointer truncate"
-                      style={{ color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)' }}
-                    >
-                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
-                      <span className="truncate">{c.name}</span>
-                      {active && <Check size={10} className="ml-auto shrink-0" />}
-                    </button>
-                  )
-                })}
-              </div>
+                      })}
+                    </div>
+                  </div>
+                )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setInlineEdit({
-                    date: contextMenu.date,
-                    traceId: contextMenu.trace!.id,
-                    value: contextMenu.trace!.title
-                  })
-                  setContextMenu(null)
-                }}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
-              >
-                Rename Inline
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInlineEdit({
+                      date: contextMenu.date,
+                      traceId: contextMenu.trace!.id,
+                      value: contextMenu.trace!.title
+                    })
+                    setContextMenu(null)
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                >
+                  Rename Inline
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const t = contextMenu.trace!
-                  void duplicateTrace(t.id, clampMinute(t.endMin, 1425), contextMenu.date)
-                  setContextMenu(null)
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
-              >
-                <Copy size={12} />
-                <span>Duplicate Right After</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = contextMenu.trace!
+                    void duplicateTrace(t.id, clampMinute(t.endMin, 1425), contextMenu.date)
+                    setContextMenu(null)
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--ink-primary)] cursor-pointer"
+                >
+                  <Copy size={12} />
+                  <span>Duplicate Right After</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  void deleteTrace(contextMenu.trace!.id, contextMenu.date)
-                  setContextMenu(null)
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-meridian-soft)] text-[var(--accent-meridian)] cursor-pointer"
-              >
-                <Trash2 size={12} />
-                <span>Remove Trace</span>
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    void deleteTrace(contextMenu.trace!.id, contextMenu.date)
+                    setContextMenu(null)
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-[var(--accent-meridian-soft)] text-[var(--accent-meridian)] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Trash2 size={12} />
+                    <span>Remove Trace</span>
+                  </span>
+                  <span className="font-mono-horology text-[10px] opacity-70">Del</span>
+                </button>
+              </>
+            )
+          })()}
 
           {contextMenu.plan && (
             <>

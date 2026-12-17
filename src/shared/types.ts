@@ -118,6 +118,14 @@ export interface AIReviewConfig {
   apiKey: string
 }
 
+export type VaultChangeScope = 'day' | 'review' | 'config' | 'all'
+
+export interface VaultChangePayload {
+  scope: VaultChangeScope
+  date?: string
+  reviewKind?: 'daily' | 'weekly' | 'monthly'
+}
+
 export interface AppSettings {
   theme: ThemeMode
   fontPreset: FontPreset
@@ -127,6 +135,7 @@ export interface AppSettings {
   todayColumns: 1 | 2
   twoDayLeftRatio: number // 0.24..0.68, default 0.40 (4:6 Previous:Today)
   rightPaneWidth: number // 270..520px, default 340
+  sidebarCollapsed?: boolean
   showPlanTrack: boolean
   nudgeIntervalMin: 0 | 60 | 120
   launchAtLogin: boolean
@@ -170,7 +179,7 @@ export interface SearchHit {
 }
 
 export interface CuratedSpark {
-  kind: 'story' | 'essay' | 'book' | 'quote' | 'idea'
+  kind: 'story' | 'essay' | 'book' | 'quote' | 'idea' | 'curiosity'
   title: string
   authorOrSource?: string
   body: string
@@ -185,6 +194,7 @@ export interface DailyReviewResult {
   reflection: string
   microWins: string[]
   spark?: CuratedSpark | null
+  sparks?: CuratedSpark[]
   closingNote: string
 }
 
@@ -320,5 +330,6 @@ export interface DaymarkAPI {
   windowClose: () => Promise<void>
   hideQuickTrace: () => Promise<void>
   openQuickTrace: () => Promise<void>
-  onVaultChanged: (listener: (payload: { date?: string }) => void) => () => void
+  onVaultChanged: (listener: (payload: VaultChangePayload) => void) => () => void
+  onSystemResume: (listener: () => void) => () => void
 }
