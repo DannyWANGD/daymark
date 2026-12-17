@@ -2,7 +2,6 @@ import {
   Anchor,
   ChevronLeft,
   ChevronRight,
-  Columns2,
   Redo2,
   SlidersHorizontal,
   Sparkles,
@@ -19,6 +18,7 @@ import {
 } from '@shared/time'
 import type { TimelineDensity } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
+import { AIPlanPane } from './AIPlanPane'
 import { StreamPane } from './StreamPane'
 import { Timeline24h } from './Timeline24h'
 import { TraceInspector } from './TraceInspector'
@@ -33,11 +33,9 @@ export function TodayView() {
     rightPaneMode,
     setRightPaneMode,
     setActiveView,
-    setPlanModalOpen,
     settings,
     saveSettings,
     togglePlanTrack,
-    toggleTodayColumns,
     anchors,
     applyAnchorsToDate,
     undoStack,
@@ -51,20 +49,20 @@ export function TodayView() {
   const [namingBusy, setNamingBusy] = useState(false)
   const [anchorsMenuOpen, setAnchorsMenuOpen] = useState(false)
   const [viewMenuOpen, setViewMenuOpen] = useState(false)
-  const [rightWidth, setRightWidth] = useState<number>(() => settings.rightPaneWidth ?? 340)
+  const [rightWidth, setRightWidth] = useState<number>(() => settings.rightPaneWidth ?? 360)
   const [resizingRight, setResizingRight] = useState(false)
   const anchorsRef = useRef<HTMLDivElement>(null)
   const viewMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    setRightWidth(settings.rightPaneWidth ?? 340)
+    setRightWidth(settings.rightPaneWidth ?? 360)
   }, [settings.rightPaneWidth])
 
   useEffect(() => {
     if (!resizingRight) return
     let latestW = rightWidth
     const onMove = (e: PointerEvent) => {
-      const next = Math.max(270, Math.min(520, Math.round(window.innerWidth - e.clientX)))
+      const next = Math.max(290, Math.min(540, Math.round(window.innerWidth - e.clientX)))
       latestW = next
       setRightWidth(next)
     }
@@ -90,12 +88,12 @@ export function TodayView() {
     day: 'numeric'
   })
   const yearLabel = String(dateObj.getFullYear())
+  const showPlan = settings.showPlanTrack !== false
 
   useEffect(() => {
     setHeadlineDraft(day?.headline || '')
   }, [day?.date, day?.headline])
 
-  // Dismiss open header popovers on outside click or ESC
   useEffect(() => {
     if (!anchorsMenuOpen && !viewMenuOpen) return
     const close = (e: MouseEvent) => {
@@ -157,11 +155,9 @@ export function TodayView() {
     }
   }
 
-  const twoDayMode = (settings.todayColumns ?? 2) === 2
-
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0">
-      {/* Top Editorial Day Header — Calm Subtraction Hierarchy */}
+      {/* Top Editorial Single-Day Header */}
       <div
         className="shrink-0 px-6 pt-4 pb-3.5 border-b flex items-center justify-between gap-4"
         style={{
@@ -192,7 +188,7 @@ export function TodayView() {
               onClick={() => void selectDate(addDays(selectedDate, 1))}
               className="w-7 h-7 rounded-lg border flex items-center justify-center transition-colors hover:bg-[var(--bg-subtle)] text-[var(--ink-secondary)] cursor-pointer"
               style={{ borderColor: 'var(--border-hairline)' }}
-              title="Next day — step right to see Today + Tomorrow (→)"
+              title="Next day (→)"
             >
               <ChevronRight size={14} />
             </button>
@@ -208,8 +204,10 @@ export function TodayView() {
               </button>
             )}
 
-            {/* Always-available quiet coverage indicator */}
-            <div className="flex items-center gap-2 pl-2 ml-0.5 border-l" style={{ borderColor: 'var(--border-hairline)' }}>
+            <div
+              className="flex items-center gap-2 pl-2 ml-0.5 border-l"
+              style={{ borderColor: 'var(--border-hairline)' }}
+            >
               <span className="font-mono-horology text-[11px] text-[var(--ink-secondary)]">
                 {formatDuration(loggedMinutes)}
               </span>
@@ -258,7 +256,7 @@ export function TodayView() {
           </div>
         </div>
 
-        {/* Right: Restrained 3-Action Bar (Anchors · Plan My Day · View) + Subtle Undo/Redo */}
+        {/* Right: Minimal Header Controls (Anchors · View · Undo/Redo) */}
         <div className="flex items-center gap-2 shrink-0">
           {/* 1. Daily Anchors Popover */}
           <div className="relative" ref={anchorsRef}>
@@ -322,24 +320,7 @@ export function TodayView() {
             )}
           </div>
 
-          {/* 2. Prominent AI Plan My Day */}
-          <button
-            type="button"
-            onClick={() => setPlanModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--ink-primary)',
-              boxShadow: 'var(--shadow-subtle)'
-            }}
-            title="AI Gentle Plan My Day (aligned to your circadian energy peak)"
-          >
-            <Sparkles size={12.5} style={{ color: 'var(--accent-meridian)' }} />
-            <span>Plan My Day</span>
-          </button>
-
-          {/* 3. Unified Canvas View Popover (1d/2d · Plan Track · Density) */}
+          {/* 2. Unified Canvas View Popover (Plan Column · Vertical Scale) */}
           <div className="relative" ref={viewMenuRef}>
             <button
               type="button"
@@ -350,19 +331,15 @@ export function TodayView() {
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
               style={{
                 backgroundColor: viewMenuOpen ? 'var(--bg-surface)' : 'var(--bg-elevated)',
-                borderColor:
-                  viewMenuOpen || settings.showPlanTrack
-                    ? 'var(--border-strong)'
-                    : 'var(--border-hairline)',
+                borderColor: viewMenuOpen ? 'var(--border-strong)' : 'var(--border-hairline)',
                 color: 'var(--ink-primary)'
               }}
-              title="Timeline view preferences (Columns, Plan track, Density)"
+              title="Timeline view options (Plan column, Vertical density)"
             >
               <SlidersHorizontal size={12.5} style={{ color: 'var(--accent-meridian)' }} />
               <span>View</span>
               <span className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
-                {twoDayMode ? '2d' : '1d'}
-                {settings.showPlanTrack ? '·P' : ''}
+                {showPlan ? 'Plan' : 'Actual'}
               </span>
             </button>
 
@@ -375,64 +352,31 @@ export function TodayView() {
                   boxShadow: 'var(--shadow-float)'
                 }}
               >
-                {/* Columns */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-mono-horology uppercase tracking-[0.1em] text-[var(--ink-tertiary)]">
-                    <span>Canvas Columns</span>
-                    <Columns2 size={11} />
-                  </div>
-                  <div
-                    className="grid grid-cols-2 p-0.5 rounded-lg border text-[11.5px]"
-                    style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
-                  >
-                    {([1, 2] as const).map((cols) => {
-                      const active = (settings.todayColumns ?? 2) === cols
-                      return (
-                        <button
-                          key={cols}
-                          type="button"
-                          onClick={() => {
-                            if (!active) void toggleTodayColumns()
-                          }}
-                          className="py-1 rounded-md font-medium transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
-                            color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                            boxShadow: active ? 'var(--shadow-subtle)' : 'none'
-                          }}
-                        >
-                          {cols === 2 ? '2-Day (4:6)' : '1-Day Focus'}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-
                 {/* Plan vs. Actual Track */}
-                <div className="flex items-center justify-between gap-2 pt-1 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-medium text-[var(--ink-primary)]">Plan vs. Actual</div>
-                    <div className="text-[10.5px] text-[var(--ink-tertiary)]">Optional ghost plan lane (S)</div>
+                    <div className="text-xs font-medium text-[var(--ink-primary)]">Plan Blueprint Column</div>
+                    <div className="text-[10.5px] text-[var(--ink-tertiary)]">Show Plan beside Actual (S)</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => void togglePlanTrack()}
                     className="w-10 h-5 rounded-full transition-colors relative cursor-pointer shrink-0"
                     style={{
-                      backgroundColor: settings.showPlanTrack ? 'var(--accent-meridian)' : 'var(--bg-muted)'
+                      backgroundColor: showPlan ? 'var(--accent-meridian)' : 'var(--bg-muted)'
                     }}
                   >
                     <span
                       className="block w-4 h-4 rounded-full bg-white transition-transform absolute top-0.5"
                       style={{
-                        transform: settings.showPlanTrack ? 'translateX(22px)' : 'translateX(2px)'
+                        transform: showPlan ? 'translateX(22px)' : 'translateX(2px)'
                       }}
                     />
                   </button>
                 </div>
 
                 {/* Timeline Vertical Density */}
-                <div className="space-y-1.5 pt-1 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
+                <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                   <div className="text-[10px] font-mono-horology uppercase tracking-[0.1em] text-[var(--ink-tertiary)]">
                     Vertical Scale
                   </div>
@@ -464,7 +408,7 @@ export function TodayView() {
             )}
           </div>
 
-          {/* 4. Subtle Undo / Redo Ghost Icons */}
+          {/* 3. Subtle Undo / Redo Ghost Icons */}
           <div className="flex items-center gap-0.5 pl-1 border-l" style={{ borderColor: 'var(--border-hairline)' }}>
             <button
               type="button"
@@ -488,21 +432,21 @@ export function TodayView() {
         </div>
       </div>
 
-      {/* Main Split Body: Resizable 1-Day / 2-Day 24-Hour Timeline + Resizable Right Context Pane */}
+      {/* Main Split Body: Single-Day Plan|Actual Timeline + Resizable Right 3-Tab Context Pane */}
       <div className="flex-1 flex min-h-0">
         <Timeline24h />
 
-        {/* Vertical Splitter Handle between Timeline and Stream/Inspector */}
+        {/* Vertical Splitter Handle between Timeline and Right Pane */}
         <div
           onPointerDown={(e) => {
             e.preventDefault()
             setResizingRight(true)
           }}
           onDoubleClick={() => {
-            setRightWidth(340)
-            void saveSettings({ ...settings, rightPaneWidth: 340 })
+            setRightWidth(360)
+            void saveSettings({ ...settings, rightPaneWidth: 360 })
           }}
-          title="Drag to resize Stream / Inspector panel · Double-click to reset"
+          title="Drag to resize right panel · Double-click to reset"
           className="w-[6px] shrink-0 cursor-col-resize relative group flex items-center justify-center"
         >
           <div
@@ -513,7 +457,7 @@ export function TodayView() {
           />
         </div>
 
-        {/* Right Pane: Interstitial Stream <-> Trace Inspector */}
+        {/* Right Pane: 3 Clean Tabs — Stream | AI Plan | Inspector */}
         <section
           className="shrink-0 flex flex-col min-h-0"
           style={{
@@ -526,40 +470,48 @@ export function TodayView() {
             style={{ borderColor: 'var(--border-hairline)' }}
           >
             <div
-              className="grid grid-cols-2 p-0.5 rounded-lg border w-full text-xs"
+              className="grid grid-cols-3 p-0.5 rounded-lg border w-full text-xs"
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 borderColor: 'var(--border-hairline)'
               }}
             >
-              <button
-                type="button"
-                onClick={() => setRightPaneMode('stream')}
-                className="py-1.5 rounded-md font-medium transition-all cursor-pointer"
-                style={{
-                  backgroundColor: rightPaneMode === 'stream' ? 'var(--bg-surface)' : 'transparent',
-                  color: rightPaneMode === 'stream' ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                  boxShadow: rightPaneMode === 'stream' ? 'var(--shadow-subtle)' : 'none'
-                }}
-              >
-                Stream
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightPaneMode('inspector')}
-                className="py-1.5 rounded-md font-medium transition-all cursor-pointer"
-                style={{
-                  backgroundColor: rightPaneMode === 'inspector' ? 'var(--bg-surface)' : 'transparent',
-                  color: rightPaneMode === 'inspector' ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                  boxShadow: rightPaneMode === 'inspector' ? 'var(--shadow-subtle)' : 'none'
-                }}
-              >
-                Inspector
-              </button>
+              {(
+                [
+                  { id: 'stream', label: 'Stream' },
+                  { id: 'ai-plan', label: 'AI Plan' },
+                  { id: 'inspector', label: 'Inspector' }
+                ] as const
+              ).map((tab) => {
+                const active = rightPaneMode === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setRightPaneMode(tab.id)}
+                    className="py-1.5 rounded-md font-medium transition-all cursor-pointer flex items-center justify-center gap-1"
+                    style={{
+                      backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                      color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                      boxShadow: active ? 'var(--shadow-subtle)' : 'none'
+                    }}
+                  >
+                    {tab.id === 'ai-plan' && (
+                      <Sparkles
+                        size={11}
+                        style={{ color: active ? 'var(--accent-meridian)' : 'currentColor' }}
+                      />
+                    )}
+                    <span>{tab.label}</span>
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          {rightPaneMode === 'stream' ? <StreamPane /> : <TraceInspector />}
+          {rightPaneMode === 'stream' && <StreamPane />}
+          {rightPaneMode === 'ai-plan' && <AIPlanPane />}
+          {rightPaneMode === 'inspector' && <TraceInspector />}
         </section>
       </div>
     </div>

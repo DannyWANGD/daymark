@@ -170,13 +170,69 @@ export function generateSampleArchive(todayKey: string = toDateKey()): DayRecord
         return makeTrace(dateKey, bp)
       })
 
+    const samplePlans = isToday
+      ? [
+          {
+            id: createId('pl'),
+            startMin: 540,
+            endMin: 710,
+            title: 'Paper reading & research notes',
+            categoryId: 'craft',
+            subCategoryId: 'craft-papers',
+            note: 'Summarize key ablation findings before noon.',
+            completed: true
+          },
+          {
+            id: createId('pl'),
+            startMin: 840,
+            endMin: 960,
+            title: 'Coursework & core theory',
+            categoryId: 'mind',
+            subCategoryId: 'mind-course',
+            note: 'Finish Chapter 2 derivations and work through three exercises.',
+            completed: false
+          },
+          {
+            id: createId('pl'),
+            startMin: 990,
+            endMin: 1095,
+            title: 'Lab experiments & benchmark',
+            categoryId: 'craft',
+            subCategoryId: 'craft-exp',
+            note: 'Run clean baseline comparison and save plots.',
+            completed: false
+          },
+          {
+            id: createId('pl'),
+            startMin: 1110,
+            endMin: 1155,
+            title: 'Sunset walk outdoors',
+            categoryId: 'vitality',
+            subCategoryId: 'vitality-move',
+            note: 'Unplug and catch fresh air before dinner.',
+            completed: false
+          },
+          {
+            id: createId('pl'),
+            startMin: 1260,
+            endMin: 1335,
+            title: 'Quiet reading before sleep',
+            categoryId: 'mind',
+            subCategoryId: 'mind-read',
+            note: 'Read 25 pages of non-work book with warm tea.',
+            completed: false
+          }
+        ]
+      : []
+
     days.push({
       schemaVersion: 1,
       date: dateKey,
       headline: HEADLINES[idx % HEADLINES.length],
       reflection: idx % 3 === 0 ? REFLECTIONS[(idx / 3) % REFLECTIONS.length] : '',
       updatedAt: new Date().toISOString(),
-      traces
+      traces,
+      plans: samplePlans
     })
   }
 

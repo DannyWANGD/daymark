@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
+  AIPlanRequest,
   AppSettings,
   Category,
   DailyAnchor,
@@ -69,6 +70,7 @@ const api: DaymarkAPI = {
     ipcRenderer.invoke('daymark:generate-monthly-letter-ai', days, monthLabel),
   planMyDayAI: (date: string, intentions: string, recentDays: DayRecord[], existingDay: DayRecord) =>
     ipcRenderer.invoke('daymark:plan-my-day-ai', date, intentions, recentDays, existingDay),
+  refineDayPlanAI: (req: AIPlanRequest) => ipcRenderer.invoke('daymark:refine-day-plan-ai', req),
   askArchiveAI: (days: DayRecord[], rangeLabel: string, question: string) =>
     ipcRenderer.invoke('daymark:ask-archive-ai', days, rangeLabel, question),
   parseNaturalLogAI: (text: string, date: string) =>

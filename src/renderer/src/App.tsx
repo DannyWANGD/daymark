@@ -6,7 +6,6 @@ import { CommandPalette } from './components/CommandPalette'
 import { HorizonsView } from './components/HorizonsView'
 import { OnboardingView } from './components/OnboardingView'
 import { PillarsView } from './components/PillarsView'
-import { PlanMyDayModal } from './components/PlanMyDayModal'
 import { QuickGuideModal } from './components/QuickGuideModal'
 import { QuickTraceSpotlight } from './components/QuickTraceSpotlight'
 import { ReviewView } from './components/ReviewView'
@@ -169,7 +168,6 @@ function MainShell() {
       )}
 
       <CommandPalette />
-      <PlanMyDayModal />
       <QuickGuideModal />
 
       {toast && (

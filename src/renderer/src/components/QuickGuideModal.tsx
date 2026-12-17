@@ -3,24 +3,24 @@ import { useEffect } from 'react'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
 import { DaymarkEmblem } from './CategoryIcon'
 
-export const APP_VERSION = '1.4.0'
+export const APP_VERSION = '1.5.0'
 export const REPO_URL = 'https://github.com/DannyWANGD/daymark'
 
 const GUIDE_CARDS = [
   {
     step: '01',
-    title: 'Capture as you begin',
-    body: 'Press Alt+Shift+Space from any app, click a Horizon chip in Stream, or drag straight onto the 24-hour rail. Switching tasks automatically closes the previous one.'
+    title: 'Draft & refine your Plan',
+    body: 'Open the AI Plan tab on the right to map your entire day into the Plan Blueprint column—then refine conversationally anytime without touching your real records.'
   },
   {
     step: '02',
-    title: 'Add texture without friction',
-    body: 'Jot multi-line field notes in Inspector (they grow live inside taller timeline blocks), paste screenshots with Ctrl+V, or right-click any block to switch category & sub-category.'
+    title: 'Start recording when you begin',
+    body: 'Click ▶ Start on any Plan block (or use Up Next / Alt+Shift+Space / drag on the 24h rail). Jot multi-line field notes in Inspector and paste screenshots with Ctrl+V.'
   },
   {
     step: '03',
     title: 'Close days & seasons calmly',
-    body: 'Explore Month 30×24h & Year Atlas in Chronicle. Connect an optional DeepSeek / Ollama / OpenAI key in Settings for Daily, Weekly & Monthly reviews with divergent stories & curiosities.'
+    body: 'Explore Month 30×24h & Year Atlas in Chronicle, and connect optional DeepSeek / Ollama / OpenAI in Settings for separated Daily, Weekly & Monthly editorial reviews.'
   }
 ]
 
@@ -147,11 +147,11 @@ export function QuickGuideModal() {
               <Sparkles size={12.5} style={{ color: 'var(--accent-meridian)' }} />
               Hidden Gestures:
             </span>
-            <span>Drag vertical splitters to resize Yesterday / Today & Stream</span>
+            <span>Drag the divider to resize Plan / Actual & Stream</span>
             <span>·</span>
             <span>Hover empty gaps to 1-click fill</span>
             <span>·</span>
-            <span>Double-click divider to reset 4:6</span>
+            <span>Double-click divider to reset split</span>
           </div>
 
           {/* Keyboard & Mouse Mastery */}

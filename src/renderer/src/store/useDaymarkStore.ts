@@ -62,7 +62,7 @@ interface DaymarkState {
   calendarEvents: CalendarOverlayEvent[]
 
   selectedTraceId: string | null
-  rightPaneMode: 'stream' | 'inspector'
+  rightPaneMode: 'stream' | 'ai-plan' | 'inspector'
   commandPaletteOpen: boolean
   planModalOpen: boolean
   guideModalOpen: boolean
@@ -83,7 +83,7 @@ interface DaymarkState {
   checkMidnightRollover: () => Promise<void>
   reloadSelectedDay: () => Promise<void>
   selectTrace: (traceId: string | null, dateOverride?: string) => void
-  setRightPaneMode: (mode: 'stream' | 'inspector') => void
+  setRightPaneMode: (mode: 'stream' | 'ai-plan' | 'inspector') => void
   setCommandPaletteOpen: (open: boolean) => void
   setPlanModalOpen: (open: boolean) => void
   setGuideModalOpen: (open: boolean) => void
@@ -127,8 +127,15 @@ interface DaymarkState {
     title?: string
   ) => Promise<void>
   importPlanDrafts: (drafts: AIParsedTraceDraft[], targetDate?: string) => Promise<void>
+  applyAiPlanBlocks: (
+    drafts: AIParsedTraceDraft[],
+    replaceUncompleted: boolean,
+    targetDate?: string
+  ) => Promise<void>
+  clearUncompletedPlans: (targetDate?: string) => Promise<void>
   updatePlanBlock: (planId: string, patch: Partial<PlanBlock>, targetDate?: string) => Promise<void>
   deletePlanBlock: (planId: string, targetDate?: string) => Promise<void>
+  startPlanBlockNow: (planId: string, targetDate?: string) => Promise<void>
   promotePlanToActual: (planId: string, targetDate?: string) => Promise<void>
   promoteIcsToActual: (ev: CalendarOverlayEvent) => Promise<void>
 
@@ -651,7 +658,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       isOngoing: false,
       title: d.title,
       categoryId: d.categoryId,
-      subCategoryId: null,
+      subCategoryId: d.subCategoryId || null,
       note: d.note || '',
       energyOverride: null,
       attachments: [],
@@ -661,7 +668,11 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     }))
     const traces = [...record.traces, ...added].sort((a, b) => a.startMin - b.startMin)
     await get().commitDayChange({ ...record, traces }, true)
-    get().showToast(`Added ${added.length} trace${added.length > 1 ? 's' : ''} from AI backfill`)
+    get().showToast(`Logged ${added.length} trace${added.length > 1 ? 's' : ''} into Actual`, {
+      actionLabel: 'Undo',
+      onAction: () => void get().undo(),
+      durationMs: 4200
+    })
   },
 
   stopOngoingTrace: async (offsetMinutes = 0) => {
@@ -695,24 +706,60 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   },
 
   importPlanDrafts: async (drafts, targetDate) => {
+    await get().applyAiPlanBlocks(drafts, false, targetDate)
+  },
+
+  applyAiPlanBlocks: async (drafts, replaceUncompleted, targetDate) => {
     const dateKey = targetDate || get().selectedDate
     const record = get().getDayRecord(dateKey) || (await window.daymark.loadDay(dateKey))
-    if (drafts.length === 0) return
+    const keptPlans = replaceUncompleted
+      ? (record.plans || []).filter((p) => p.completed)
+      : record.plans || []
+
     const added: PlanBlock[] = drafts.map((d) => ({
       id: createId('pl'),
       startMin: clampMinute(d.startMin, 1435),
       endMin: clampMinute(Math.max(d.startMin + 15, d.endMin), 1440),
       title: d.title,
       categoryId: d.categoryId,
+      subCategoryId: d.subCategoryId || null,
       note: d.note || '',
       completed: false
     }))
-    const plans = [...(record.plans || []), ...added].sort((a, b) => a.startMin - b.startMin)
+    const plans = [...keptPlans, ...added].sort((a, b) => a.startMin - b.startMin)
     await get().commitDayChange({ ...record, plans }, true)
     if (!get().settings.showPlanTrack) {
-      await get().saveSettings({ ...get().settings, showPlanTrack: true })
+      await get().saveSettings({
+        ...get().settings,
+        showPlanTrack: true,
+        planTrackInitialized: true
+      })
     }
-    get().showToast(`Placed ${added.length} gentle plan blocks on ${dateKey}`)
+    get().showToast(
+      replaceUncompleted
+        ? `Updated Plan with ${added.length} block${added.length === 1 ? '' : 's'}`
+        : `Added ${added.length} block${added.length === 1 ? '' : 's'} to Plan`,
+      {
+        actionLabel: 'Undo',
+        onAction: () => void get().undo(),
+        durationMs: 4600
+      }
+    )
+  },
+
+  clearUncompletedPlans: async (targetDate) => {
+    const dateKey = targetDate || get().selectedDate
+    const record = get().getDayRecord(dateKey)
+    if (!record) return
+    const uncompletedCount = (record.plans || []).filter((p) => !p.completed).length
+    if (uncompletedCount === 0) return
+    const plans = (record.plans || []).filter((p) => p.completed)
+    await get().commitDayChange({ ...record, plans }, true)
+    get().showToast(`Cleared ${uncompletedCount} pending plan${uncompletedCount === 1 ? '' : 's'}`, {
+      actionLabel: 'Undo',
+      onAction: () => void get().undo(),
+      durationMs: 4200
+    })
   },
 
   updatePlanBlock: async (planId, patch, targetDate) => {
@@ -739,6 +786,45 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
     })
   },
 
+  startPlanBlockNow: async (planId, targetDate) => {
+    const dateKey = targetDate || get().selectedDate
+    const isToday = dateKey === get().todayKey
+    if (!isToday) {
+      await get().promotePlanToActual(planId, dateKey)
+      return
+    }
+    const record = get().getDayRecord(dateKey)
+    if (!record) return
+    const plan = (record.plans || []).find((p) => p.id === planId)
+    if (!plan) return
+
+    const nowMin = clampMinute(getNowMinutes(), 1435)
+    const nowIso = new Date().toISOString()
+    const closedTraces = closeOngoingTraces(record.traces, nowMin, nowIso)
+    const trace: TraceEntry = {
+      id: createId('tr'),
+      startMin: nowMin,
+      endMin: clampMinute(nowMin + 30, 1440),
+      isOngoing: true,
+      title: plan.title,
+      categoryId: plan.categoryId,
+      subCategoryId: plan.subCategoryId || null,
+      note: plan.note || '',
+      energyOverride: null,
+      attachments: [],
+      source: 'plan',
+      createdAt: nowIso,
+      updatedAt: nowIso
+    }
+    const plans = (record.plans || []).map((p) =>
+      p.id === planId ? { ...p, completed: true, startedTraceId: trace.id } : p
+    )
+    const traces = [...closedTraces, trace].sort((a, b) => a.startMin - b.startMin)
+    await get().commitDayChange({ ...record, plans, traces }, true)
+    set({ selectedTraceId: trace.id, rightPaneMode: 'stream' })
+    get().showToast(`Started "${plan.title}" now`)
+  },
+
   promotePlanToActual: async (planId, targetDate) => {
     const dateKey = targetDate || get().selectedDate
     const record = get().getDayRecord(dateKey)
@@ -753,7 +839,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       isOngoing: false,
       title: plan.title,
       categoryId: plan.categoryId,
-      subCategoryId: null,
+      subCategoryId: plan.subCategoryId || null,
       note: plan.note || '',
       energyOverride: null,
       attachments: [],
@@ -761,11 +847,13 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
       createdAt: nowIso,
       updatedAt: nowIso
     }
-    const plans = (record.plans || []).map((p) => (p.id === planId ? { ...p, completed: true } : p))
+    const plans = (record.plans || []).map((p) =>
+      p.id === planId ? { ...p, completed: true, startedTraceId: trace.id } : p
+    )
     const traces = [...record.traces, trace].sort((a, b) => a.startMin - b.startMin)
     await get().commitDayChange({ ...record, plans, traces }, true)
     get().selectTrace(trace.id, dateKey)
-    get().showToast(`Marked "${plan.title}" as actual`)
+    get().showToast(`Logged "${plan.title}" as planned`)
   },
 
   promoteIcsToActual: async (ev) => {
@@ -908,12 +996,16 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
 
   togglePlanTrack: async () => {
     const current = get().settings
-    const nextSettings: AppSettings = { ...current, showPlanTrack: !current.showPlanTrack }
+    const nextSettings: AppSettings = {
+      ...current,
+      showPlanTrack: !current.showPlanTrack,
+      planTrackInitialized: true
+    }
     set({ settings: nextSettings })
     if (get().vaultPath) {
       await window.daymark.saveSettings(nextSettings)
     }
-    get().showToast(nextSettings.showPlanTrack ? 'Plan vs. Actual track enabled' : 'Single Actual track')
+    get().showToast(nextSettings.showPlanTrack ? 'Plan vs. Actual lane shown' : 'Focused Actual lane')
   },
 
   toggleTodayColumns: async () => {

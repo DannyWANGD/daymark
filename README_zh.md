@@ -82,7 +82,7 @@
 
 ## 立即体验（内测绿色版）
 
-1. 前往 [**GitHub Releases**](https://github.com/DannyWANGD/daymark/releases) 下载单文件便携版 **`Daymark-1.4.0-portable.exe`**。
+1. 前往 [**GitHub Releases**](https://github.com/DannyWANGD/daymark/releases) 下载单文件便携版 **`Daymark-1.5.0-portable.exe`**。
 2. 双击直接运行，无需安装。
    > 若 Windows 弹出蓝色的“已保护你的电脑”提示（因开源测试版未购买商业签名证书），点击 **「更多信息」→「仍要运行」** 即可。
 3. 👉 第一次打开不知道怎么用？强烈推荐先花 2 分钟看 [**📘 中文内测与使用指南 (`docs/GUIDE_zh.md`)**](./docs/GUIDE_zh.md)。

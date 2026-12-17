@@ -17,14 +17,13 @@ export function StreamPane() {
     selectedDate,
     categories,
     goals,
-    settings,
     selectedTraceId,
     selectTrace,
+    setRightPaneMode,
     submitStreamLine,
     updateTrace,
-    importParsedTraces,
+    startPlanBlockNow,
     stopOngoingTrace,
-    setActiveView,
     showToast
   } = useDaymarkStore()
 
@@ -33,9 +32,6 @@ export function StreamPane() {
   const [fallbackSubId, setFallbackSubId] = useState<string | null>(null)
   const [nowMin, setNowMin] = useState(() => getNowMinutes())
   const [quickNote, setQuickNote] = useState('')
-  const [backfillOpen, setBackfillOpen] = useState(false)
-  const [backfillText, setBackfillText] = useState('')
-  const [backfillBusy, setBackfillBusy] = useState(false)
   const listEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -57,7 +53,11 @@ export function StreamPane() {
   const ongoing = isToday ? traces.find((t) => t.isOngoing) : undefined
   const ongoingElapsed = ongoing ? Math.max(1, nowMin - ongoing.startMin) : 0
 
-  // Map subCategory -> parent category for 1-click Horizon Quick-Start chips
+  const upcomingPlans = useMemo(
+    () => (day?.plans || []).filter((p) => !p.completed).slice(0, 3),
+    [day?.plans]
+  )
+
   const subToCat = useMemo(() => {
     const m = new Map<string, string>()
     for (const c of categories) {
@@ -90,30 +90,11 @@ export function StreamPane() {
     showToast('Added field note to active trace')
   }
 
-  const handleAiBackfill = async () => {
-    if (!backfillText.trim() || backfillBusy) return
-    setBackfillBusy(true)
-    try {
-      const drafts = await window.daymark.parseNaturalLogAI(backfillText.trim(), selectedDate)
-      if (drafts.length === 0) {
-        showToast('Could not detect time ranges in that note')
-      } else {
-        await importParsedTraces(drafts)
-        setBackfillText('')
-        setBackfillOpen(false)
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'AI backfill failed')
-    } finally {
-      setBackfillBusy(false)
-    }
-  }
-
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      {/* ─── WORK-ALONGSIDE LIVE SESSION OR 1-CLICK HORIZON START ────────── */}
-      <div className="px-4 pt-3 space-y-2.5">
-        {ongoing ? (
+      {/* ─── TOP: LIVE ACTIVE SESSION + UP NEXT FROM PLAN / HORIZONS ─────── */}
+      <div className="px-4 pt-3 space-y-2.5 shrink-0">
+        {ongoing && (
           <div
             className="p-3.5 rounded-xl border space-y-2.5"
             style={{
@@ -164,7 +145,6 @@ export function StreamPane() {
               </div>
             </div>
 
-            {/* Live Mid-Work Field Note Input */}
             <form onSubmit={(e) => void handleAppendLiveNote(e)} className="flex items-center gap-1.5">
               <input
                 value={quickNote}
@@ -175,100 +155,109 @@ export function StreamPane() {
               />
             </form>
           </div>
-        ) : (
-          isToday &&
-          goals.length > 0 && (
-            <div
-              className="p-3 rounded-xl border space-y-2"
-              style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
-            >
-              <div className="font-mono-horology text-[9.5px] uppercase tracking-[0.1em] text-[var(--ink-tertiary)]">
-                Begin Working · 1-Click Start
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {goals.slice(0, 4).map((g) => {
-                  const subId = g.subCategoryIds?.[0] || null
-                  const catId = (subId && subToCat.get(subId)) || g.categoryIds[0] || 'craft'
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => void handleStartHorizon(g.title, catId, subId)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                        borderColor: hexToRgba(g.color, 0.42),
-                        color: 'var(--ink-primary)'
-                      }}
-                      title="Click to start tracking right now (auto-tagged to this Horizon's sub-category)"
-                    >
-                      <Play size={9.5} fill={g.color} stroke={g.color} />
-                      <span className="truncate max-w-[140px]">{g.title}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )
         )}
 
-        {/* Prominent AI Backfill Toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            if (!settings.ai.enabled) {
-              setActiveView('settings')
-              showToast('Enable DeepSeek / AI in Settings to use AI Backfill')
-              return
-            }
-            setBackfillOpen((o) => !o)
-          }}
-          className="w-full flex items-center justify-between px-3 py-1.5 rounded-xl border text-[11.5px] font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-          style={{
-            backgroundColor: backfillOpen ? 'var(--accent-meridian-soft)' : 'var(--bg-elevated)',
-            borderColor: backfillOpen ? 'var(--accent-meridian)' : 'var(--border-hairline)',
-            color: 'var(--ink-secondary)'
-          }}
-        >
-          <span className="flex items-center gap-2">
-            <Sparkles size={12} style={{ color: 'var(--accent-meridian)' }} />
-            <span>AI Backfill · Parse missed hours</span>
-          </span>
-          <span className="font-mono-horology text-[10px] text-[var(--ink-tertiary)]">
-            {settings.ai.enabled ? (backfillOpen ? 'Close' : 'Open') : 'Setup'}
-          </span>
-        </button>
-
-        {settings.ai.enabled && backfillOpen && (
+        {/* Up Next from Plan Blueprint — 1-Click Start Now */}
+        {upcomingPlans.length > 0 && (
           <div
-            className="p-3 rounded-xl border space-y-2.5"
-            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)' }}
+            className="p-3 rounded-xl border space-y-2"
+            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
           >
-            <textarea
-              value={backfillText}
-              onChange={(e) => setBackfillText(e.target.value)}
-              rows={3}
-              placeholder="Write casually (English or 中文), e.g. 9:00-11:30 ROS2 lab, then 30m walk..."
-              className="w-full bg-transparent text-xs outline-none resize-none selectable leading-relaxed"
-              autoFocus
-            />
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-between">
+              <span className="font-mono-horology text-[9.5px] uppercase tracking-[0.1em] text-[var(--ink-tertiary)]">
+                Up Next · From Plan
+              </span>
               <button
                 type="button"
-                onClick={() => setBackfillOpen(false)}
-                className="px-2.5 py-1 text-[11px] text-[var(--ink-secondary)] cursor-pointer"
+                onClick={() => setRightPaneMode('ai-plan')}
+                className="inline-flex items-center gap-1 text-[10px] text-[var(--accent-meridian)] hover:underline cursor-pointer"
               >
-                Cancel
+                <Sparkles size={9.5} />
+                <span>Refine</span>
               </button>
-              <button
-                type="button"
-                disabled={!backfillText.trim() || backfillBusy}
-                onClick={() => void handleAiBackfill()}
-                className="px-3.5 py-1.5 rounded-lg text-[11.5px] font-medium disabled:opacity-40 cursor-pointer"
-                style={{ backgroundColor: 'var(--ink-primary)', color: 'var(--bg-surface)' }}
-              >
-                {backfillBusy ? 'Parsing…' : 'Parse into Timeline'}
-              </button>
+            </div>
+            <div className="space-y-1.5">
+              {upcomingPlans.map((plan) => {
+                const cat = catMap.get(plan.categoryId) || categories[0]
+                const color = cat?.color || '#4F6D8A'
+                return (
+                  <div
+                    key={plan.id}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-hairline)'
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: color }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[11.5px] font-medium text-[var(--ink-primary)] truncate">
+                          {plan.title}
+                        </div>
+                        <div className="font-mono-horology text-[9.5px] text-[var(--ink-tertiary)]">
+                          {formatMin(plan.startMin)}–{formatMin(plan.endMin)}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startPlanBlockNow(plan.id, selectedDate)}
+                      className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                      style={{
+                        borderColor: hexToRgba(color, 0.48),
+                        color: 'var(--ink-primary)'
+                      }}
+                      title={
+                        isToday
+                          ? 'Begin recording this planned block right now'
+                          : 'Log this planned block into Actual'
+                      }
+                    >
+                      <Play size={9} fill={color} stroke={color} />
+                      <span>{isToday ? 'Start' : 'Log'}</span>
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 1-Click Horizon Starters when idle on Today */}
+        {!ongoing && isToday && goals.length > 0 && (
+          <div
+            className="p-3 rounded-xl border space-y-2"
+            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-hairline)' }}
+          >
+            <div className="font-mono-horology text-[9.5px] uppercase tracking-[0.1em] text-[var(--ink-tertiary)]">
+              Begin Working · Horizons
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {goals.slice(0, 4).map((g) => {
+                const subId = g.subCategoryIds?.[0] || null
+                const catId = (subId && subToCat.get(subId)) || g.categoryIds[0] || 'craft'
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => void handleStartHorizon(g.title, catId, subId)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: hexToRgba(g.color, 0.42),
+                      color: 'var(--ink-primary)'
+                    }}
+                    title="Click to start tracking right now (auto-tagged to this Horizon's sub-category)"
+                  >
+                    <Play size={9.5} fill={g.color} stroke={g.color} />
+                    <span className="truncate max-w-[140px]">{g.title}</span>
+                  </button>
+                )
+              })}
             </div>
           </div>
         )}
@@ -291,8 +280,9 @@ export function StreamPane() {
             <p className="font-serif-editorial text-[20px] text-[var(--ink-primary)]">
               A quiet page awaits
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)] max-w-[230px]">
-              Tap a Horizon chip above as you begin working, write one line below, or drag on the 24-hour rail.
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)] max-w-[240px]">
+              Draft your day in <strong className="font-medium text-[var(--ink-primary)]">AI Plan</strong>, tap{' '}
+              <strong className="font-medium text-[var(--ink-primary)]">▶ Start</strong> when you begin, or log directly below.
             </p>
           </div>
         ) : (
@@ -358,10 +348,10 @@ export function StreamPane() {
         <div ref={listEndRef} />
       </div>
 
-      {/* Bottom 1-Line Interstitial Composer with Inline Sub-Category Pills */}
+      {/* Bottom 1-Line Manual Interstitial Composer (Preserved Untouched) */}
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="p-3.5 border-t space-y-2"
+        className="p-3.5 border-t space-y-2 shrink-0"
         style={{
           backgroundColor: 'var(--bg-elevated)',
           borderColor: 'var(--border-hairline)'
@@ -398,7 +388,6 @@ export function StreamPane() {
           </button>
         </div>
 
-        {/* Category Mineral Selector Chips */}
         <div className="flex items-center gap-1 flex-wrap">
           {categories.map((cat) => {
             const active = fallbackCatId === cat.id
@@ -424,7 +413,6 @@ export function StreamPane() {
           })}
         </div>
 
-        {/* Inline Sub-Category Selector for Selected Category */}
         {selectedCat && selectedCat.subCategories.length > 0 && (
           <div className="flex items-center gap-1 flex-wrap">
             {selectedCat.subCategories.map((sub) => {

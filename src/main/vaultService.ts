@@ -182,6 +182,10 @@ export class VaultService {
       const merged: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...parsed,
+        // v1.5+: Plan track defaults to ON for both fresh & migrated vaults unless explicitly toggled off
+        showPlanTrack:
+          parsed.planTrackInitialized === true ? Boolean(parsed.showPlanTrack) : true,
+        todayColumns: 1,
         ai: {
           ...DEFAULT_SETTINGS.ai,
           ...(parsed.ai || {})

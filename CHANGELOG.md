@@ -4,6 +4,15 @@ All notable changes to **Daymark** are documented here.
 
 ---
 
+## [1.5.0] — 2026-12-17
+
+### Changed & Added
+- **Focused Single-Day `Plan Blueprint | Actual Trace` Canvas**: Removed the 2-day dual-column view on `Today` in favor of a calm, spacious single-day canvas with the **`Plan` column shown by default** (resizable `38:62` divider, double-click to reset; switch days cleanly via `← / →` or header buttons).
+- **Unified Right-Hand `AI Plan` Co-Pilot (`Stream | AI Plan | Inspector`)**: Replaced the isolated `Plan My Day` popup modal and the old `AI Backfill` strip in `Stream` with a dedicated conversational **`AI Plan`** tab right beside the timeline—applying structured schedules straight into `Plan` with exact Category + Sub-Category bindings, circadian peak placement, zero overlaps, current-time awareness, multi-turn refinement, instant `Ctrl+Z` Undo, and a `Backfill Past` mode toggle.
+- **`Plan` Blocks as Live `▶ Start` Launchers**: Click **`▶ Start`** on any Plan block (or from `Up Next · From Plan` at the top of `Stream`) to begin recording a real live trace in `Actual` from right now; Plan blocks can also be dragged, resized, renamed inline, or logged at their planned interval (`✓`).
+
+---
+
 ## [1.4.0] — 2026-12-17
 
 ### Added

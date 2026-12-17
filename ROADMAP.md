@@ -148,3 +148,14 @@
 - [x] Add full-lifecycle **Midnight Rollover** (30s check + `powerMonitor` system resume) and **Global Persistent Ongoing Trace** across all dates and views in `Titlebar`
 - [x] Add **In-Memory Vault Index Cache** with scoped `day / review / config` invalidation and granular renderer revisions for effortless multi-year scale
 - [x] Pass full Vitest suite, live Electron smoke test, package **Daymark v1.4.0**, and push to GitHub
+
+---
+
+## v1.5 — Single-Day `Plan | Actual` Canvas, Right-Hand `AI Plan` Co-Pilot & `▶ Start` Launchers
+
+### Phase 13 — Focused Single-Day Blueprint → Actual Closed Loop
+- [x] Simplify `Today` to a focused **Single-Day 24-Hour Canvas** with **`Plan Blueprint | Actual Trace`** visible by default (`38:62` resizable split, double-click to reset)
+- [x] Upgrade right pane into **3 clean tabs (`Stream | AI Plan | Inspector`)** — replacing the isolated `Plan My Day` modal and redundant `AI Backfill` drawer with a unified multi-turn **`AI Plan`** co-pilot (with high-precision circadian, sub-category, clock-aware, non-overlapping prompts + optional `Backfill Past` toggle)
+- [x] Apply AI schedules directly into the `Plan` column with instant `Ctrl+Z` / `Undo` support and conversational refinement
+- [x] Turn every `Plan` block into a tactile **`▶ Start`** launcher (starts a live ongoing trace in `Actual` from right now inheriting title, category, sub-category & notes), plus draggable/resizable Plan blocks and **`Up Next · From Plan`** quick-start cards in `Stream`
+- [x] Pass full Vitest suite, live Electron smoke test, refresh showcase screenshots, package **`Daymark-1.5.0-portable.exe`**, push to GitHub, and publish Release

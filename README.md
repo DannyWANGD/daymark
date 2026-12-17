@@ -38,7 +38,7 @@
 </p>
 
 <p align="center">
-  <sub><strong>Alabaster (Light)</strong> — Resizable 4:6 Two-Day 24-Hour Canvas, adaptive multi-line Field Notes, and live interstitial Stream.</sub>
+  <sub><strong>Alabaster (Light)</strong> — Focused Single-Day <code>Plan Blueprint | Actual Trace</code> 24-Hour Canvas, adaptive multi-line Field Notes, and 3-tab <code>Stream | AI Plan | Inspector</code> workspace.</sub>
 </p>
 
 <p align="center">
@@ -88,8 +88,8 @@ Daily journals, Weekly resets, and Monthly monographs are **strictly separated**
 
 | Area | What’s Inside |
 | :--- | :--- |
-| **Today Canvas** | Resizable `4:6` Two-Day 24-hour timeline (`Yesterday \| Today` or `Today \| Tomorrow`), optional `Plan vs. Actual` track (`S`), adaptive multi-line **Field Notes** inside blocks, hover gap quick-fill, magnetic edge snapping, inline double-click rename, right-click Category & Sub-Category switcher, `Alt+Drag` duplicate, `Delete` + Undo toast, and `Ctrl+V` local photo paste. |
-| **Work-Alongside Capture** | Global floating **`Quick Trace` (`Alt+Shift+Space`)**, 1-click Horizon starters, inline live notes while active, `-15m` forgot-to-stop button, persistent active timer in Titlebar & Windows System Tray, automatic midnight rollover, and collapsible sidebar icon rail (`[`). |
+| **Today Canvas** | Focused single-day **`Plan Blueprint \| Actual Trace`** 24-hour timeline (`Plan` column visible by default with resizable divider), tactile **`▶ Start`** buttons on every Plan block to begin live recording right now, adaptive multi-line **Field Notes** inside blocks, hover gap quick-fill, magnetic edge snapping, inline double-click rename, right-click Category & Sub-Category switcher, `Alt+Drag` duplicate, `Delete` + Undo toast, and `Ctrl+V` local photo paste. |
+| **Work-Alongside Capture** | Right-hand **`Stream \| AI Plan \| Inspector`** tabs, `Up Next · From Plan` 1-click starters, global floating **`Quick Trace` (`Alt+Shift+Space`)**, inline live notes while active, `-15m` forgot-to-stop button, persistent active timer in Titlebar & Windows System Tray, automatic midnight rollover, and collapsible sidebar icon rail (`[`). |
 | **Curated Research & Life Taxonomy** | Thoughtful 6-pillar default (`Research & Lab`, `Study & Reading`, `Rest & Recharge`, `Experiences & Outings`, `Unwind & Culture`, `Life & Admin`) with granular sub-categories, **Daily Anchors**, and sub-category-bound **Horizons** goals. |
 | **Telemetry & Export** | Automatic **Circadian Energy Curve** (zero manual scoring), **30-Day 7-Day Moving Average** trendline, local **`.ics` Calendar Overlay**, and 1-click **Printable Keepsake Monograph (HTML → PDF)**, **Markdown (`.md`)**, and **CSV (`.csv`)** export. |
 | **Opt-in AI & Open MCP** | 100% opt-in **DeepSeek** / Ollama / OpenAI / Gemini over system-proxy-aware networking (`AI Backfill`, `Plan My Day`, `Daily / Weekly / Monthly Reviews`, `Ask Archive`), plus a built-in stdio **`daymark-mcp`** server with live `fs.watch` UI sync. |
@@ -98,7 +98,7 @@ Daily journals, Weekly resets, and Monthly monographs are **strictly separated**
 
 ## Download & Quick Start (Windows)
 
-1. Download **`Daymark-1.4.0-portable.exe`** from [**GitHub Releases**](https://github.com/DannyWANGD/daymark/releases).
+1. Download **`Daymark-1.5.0-portable.exe`** from [**GitHub Releases**](https://github.com/DannyWANGD/daymark/releases).
 2. Double-click to run — no installer needed.
    > **Note on Windows SmartScreen**: Because this open-source beta is unsigned, Windows Defender may show *"Windows protected your PC"* on first launch. Click **`More info`** → **`Run anyway`**.
 3. Choose a local folder for your **Vault** (e.g. `Documents\DaymarkVault`) and click **`Explore with 14-Day Sample`** to tour the interface—or **`Start Blank Archive`** to begin right away.

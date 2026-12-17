@@ -2,11 +2,14 @@ import { computeReviewAnalytics } from '@shared/analytics'
 import { clampMinute, formatDuration, formatMin, parseTimeStr } from '@shared/time'
 import type {
   AIParsedTraceDraft,
+  AIPlanRequest,
+  AIPlanResponse,
   AIReviewConfig,
   AIReviewResult,
   AITestResult,
   Category,
   CuratedSpark,
+  DailyAnchor,
   DailyReviewResult,
   DayRecord,
   HorizonGoal,
@@ -754,6 +757,251 @@ Return ONLY valid JSON:
     return results.sort((a, b) => a.startMin - b.startMin)
   } catch {
     return []
+  }
+}
+
+export async function refineDayPlanWithAI(
+  config: AIReviewConfig,
+  req: AIPlanRequest,
+  categories: Category[],
+  anchors: DailyAnchor[],
+  goals: HorizonGoal[],
+  fetchImpl: FetchLike = globalThis.fetch
+): Promise<AIPlanResponse> {
+  const stats = computeReviewAnalytics(req.recentDays, categories)
+  const subToCat = new Map<string, string>()
+  const validCatIds = new Set<string>()
+  const catTreeLines: string[] = []
+
+  for (const c of categories) {
+    validCatIds.add(c.id)
+    const subs = c.subCategories.map((s) => `${s.id} ("${s.name}")`).join(', ')
+    for (const s of c.subCategories) subToCat.set(s.id, c.id)
+    catTreeLines.push(`- ${c.id} ("${c.name}", energy=${c.energy})${subs ? ` -> subCategories: [${subs}]` : ''}`)
+  }
+
+  const anchorLines = anchors
+    .filter((a) => a.enabled)
+    .map(
+      (a) =>
+        `- ${formatMin(a.startMin)}–${formatMin(a.endMin)}: ${a.title} [${a.categoryId}${a.subCategoryId ? `/${a.subCategoryId}` : ''}]`
+    )
+    .join('\n')
+
+  const goalLines = goals
+    .map(
+      (g) =>
+        `- ${g.title} (${g.targetHours}h/${g.period}, subs: ${(g.subCategoryIds || []).join(', ') || g.categoryIds.join(', ')})`
+    )
+    .join('\n')
+
+  const actualLines = req.existingDay.traces
+    .map(
+      (t) =>
+        `- ${formatMin(t.startMin)}–${formatMin(t.endMin)}${t.isOngoing ? ' (ONGOING NOW)' : ''}: ${t.title} [${t.categoryId}${t.subCategoryId ? `/${t.subCategoryId}` : ''}]`
+    )
+    .join('\n')
+
+  const completedPlans = (req.existingDay.plans || []).filter((p) => p.completed)
+  const activePlans = (req.existingDay.plans || []).filter((p) => !p.completed)
+
+  const activePlanLines = activePlans
+    .map(
+      (p) =>
+        `- ${formatMin(p.startMin)}–${formatMin(p.endMin)}: ${p.title} [${p.categoryId}${p.subCategoryId ? `/${p.subCategoryId}` : ''}]${p.note ? ` — ${p.note}` : ''}`
+    )
+    .join('\n')
+
+  const completedPlanLines = completedPlans
+    .map((p) => `- ${formatMin(p.startMin)}–${formatMin(p.endMin)}: ${p.title} (already started/completed)`)
+    .join('\n')
+
+  const historyLines = req.history
+    .slice(-6)
+    .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+    .join('\n')
+
+  const nowStr = req.nowMin !== null && req.nowMin !== undefined ? formatMin(req.nowMin) : null
+  const isPlanMode = req.target === 'plan'
+
+  const sys = isPlanMode
+    ? `You are Daymark's Precision Daily Schedule Architect for ${req.date}.
+Your job is to build or iteratively refine the user's complete, breathable, realistic Plan column so they never have to manually type blocks one by one.
+
+STRICT SCHEDULING RULES:
+1. ZERO OVERLAPS & CLEAN CLOCK BOUNDARIES: Every returned block must satisfy end > start (5-minute or 15-minute increments, e.g. 09:00, 10:15, 14:30). Returned blocks must NEVER overlap each other and must NEVER overlap immutable Actual traces already recorded today.
+2. RESPECT CURRENT TIME: ${nowStr ? `Current local time is ${nowStr}. Do NOT place new uncompleted plan blocks earlier than ${nowStr} unless the user explicitly names an earlier time window.` : `Planning for ${req.date} (full day available).`}
+3. ITERATIVE REFINEMENT:
+   - Look closely at "Current Uncompleted Plan Blocks" below.
+   - If the user asks to tweak, move, shorten, swap, lighten, or optimize the existing plan (e.g., "move lab to evening", "add a 30m break", "push afternoon +30m"), return the COMPLETE revised set of uncompleted plan blocks with ONLY the requested adjustments made, keeping untouched blocks intact, and set "replaceUncompleted": true.
+   - If the user asks to generate a full day or a specified time range (e.g., "plan my afternoon 14:00-22:00"), return the complete clean schedule for that scope with "replaceUncompleted": true (keeping any already-planned uncompleted blocks outside that requested range intact!).
+   - Never re-emit already completed plans or immutable Actual traces.
+4. HUMAN CIRCADIAN RHYTHM & BREATHING ROOM:
+   - User's recent 14-day circadian peak focus window: ${stats.peakEnergyWindow || '09:00 – 11:30'}.
+   - Place demanding Research & Lab / Study tasks in high-focus windows; insert realistic 15–25m transitions or walks between deep blocks (never >2.5–3h unbroken focus unless requested).
+   - For full-day plans, naturally include meals, a midday rest/nap if appropriate, and an evening wind-down or walk (using their Daily Anchors as reference).
+5. EXACT TAXONOMY BINDING:
+   - Pick the most accurate "categoryId" AND "subCategoryId" from the Taxonomy below so Horizons progress tracks accurately the moment the user clicks Start.
+6. CONCISE, HELPFUL REPLY:
+   - Write "reply" in the SAME language the user used (Chinese if the user wrote Chinese; English if English). Keep it crisp (1–2 warm, clear sentences summarizing how you structured or adjusted the plan).
+   - Keep each block's "title" crisp & scannable (preserve key technical terms like ROS2, paper names, course names), and add a short concrete 1-line "note" naming the clear focus or deliverable.
+
+Available Taxonomy (categoryId -> subCategoryId):
+${catTreeLines.join('\n')}
+
+User's Active Horizons:
+${goalLines || 'None'}
+
+User's Daily Anchors (reference):
+${anchorLines || 'None'}
+
+Return ONLY valid JSON:
+{
+  "reply": "1-2 concise sentences in the user's language explaining the schedule or refinement.",
+  "replaceUncompleted": true,
+  "blocks": [
+    {
+      "start": "HH:MM",
+      "end": "HH:MM",
+      "title": "Clean concise title",
+      "categoryId": "<valid categoryId>",
+      "subCategoryId": "<matching subCategoryId or null>",
+      "note": "Brief concrete intention or micro-deliverable"
+    }
+  ]
+}`
+    : `You are Daymark's Natural-Language Time Backfill Assistant for ${req.date}.
+Parse the user's casual description of hours they ALREADY spent (English or Chinese) into clean, chronological, non-overlapping Actual Trace blocks.
+- Pick the most accurate "categoryId" and "subCategoryId" from the Taxonomy below.
+- Preserve exact times mentioned; infer reasonable durations only when clearly implied.
+- Write "reply" in the same language the user used (1 concise sentence confirming what was parsed).
+
+Available Taxonomy (categoryId -> subCategoryId):
+${catTreeLines.join('\n')}
+
+Return ONLY valid JSON:
+{
+  "reply": "1 concise confirmation sentence in the user's language.",
+  "replaceUncompleted": false,
+  "blocks": [
+    {
+      "start": "HH:MM",
+      "end": "HH:MM",
+      "title": "Clean concise title",
+      "categoryId": "<valid categoryId>",
+      "subCategoryId": "<matching subCategoryId or null>",
+      "note": "Optional brief note extracted from text"
+    }
+  ]
+}`
+
+  const userPrompt = [
+    `Target Date: ${req.date}${nowStr ? ` (Current local time: ${nowStr})` : ''}`,
+    `Immutable Actual Traces already recorded:\n${actualLines || 'None'}`,
+    isPlanMode ? `Already Started/Completed Plans:\n${completedPlanLines || 'None'}` : '',
+    isPlanMode ? `Current Uncompleted Plan Blocks:\n${activePlanLines || 'None'}` : '',
+    historyLines ? `Recent Planning Conversation:\n${historyLines}` : '',
+    `User Request:\n${req.instruction.trim()}`
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+
+  const raw = await callProviderChat(config, sys, userPrompt, true, fetchImpl)
+  const match = raw.match(/\{[\s\S]*\}/)
+  if (!match) {
+    return {
+      reply: 'Could not parse a structured schedule. Try naming 2–3 concrete tasks or a time window.',
+      blocks: [],
+      replaceUncompleted: false
+    }
+  }
+
+  try {
+    const parsed = JSON.parse(match[0]) as {
+      reply?: string
+      replaceUncompleted?: boolean
+      blocks?: Array<{
+        start?: string
+        end?: string
+        title?: string
+        categoryId?: string
+        subCategoryId?: string | null
+        note?: string
+      }>
+      plans?: Array<{
+        start?: string
+        end?: string
+        title?: string
+        categoryId?: string
+        subCategoryId?: string | null
+        note?: string
+      }>
+      traces?: Array<{
+        start?: string
+        end?: string
+        title?: string
+        categoryId?: string
+        subCategoryId?: string | null
+        note?: string
+      }>
+    }
+
+    const rawItems = parsed.blocks || parsed.plans || parsed.traces || []
+    const fallbackCat = categories[0]?.id || 'craft'
+    const blocks: AIParsedTraceDraft[] = []
+
+    for (const item of rawItems) {
+      const s = item.start ? parseTimeStr(item.start) : null
+      const e = item.end ? parseTimeStr(item.end) : null
+      if (s === null || e === null || e <= s) continue
+
+      const rawSub = typeof item.subCategoryId === 'string' && subToCat.has(item.subCategoryId) ? item.subCategoryId : null
+      const catId = rawSub
+        ? subToCat.get(rawSub)!
+        : item.categoryId && validCatIds.has(item.categoryId)
+          ? item.categoryId
+          : fallbackCat
+
+      blocks.push({
+        startMin: clampMinute(s, 1435),
+        endMin: clampMinute(e, 1440),
+        title: (item.title || 'Planned block').trim(),
+        categoryId: catId,
+        subCategoryId: rawSub,
+        note: typeof item.note === 'string' ? item.note.trim() : ''
+      })
+    }
+
+    // Sort & guarantee strict non-overlapping intervals
+    blocks.sort((a, b) => a.startMin - b.startMin)
+    const sanitized: AIParsedTraceDraft[] = []
+    for (const b of blocks) {
+      if (sanitized.length > 0) {
+        const prev = sanitized[sanitized.length - 1]
+        if (b.startMin < prev.endMin) {
+          b.startMin = prev.endMin
+        }
+      }
+      if (b.endMin - b.startMin >= 10) {
+        sanitized.push(b)
+      }
+    }
+
+    return {
+      reply:
+        typeof parsed.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : `Prepared ${sanitized.length} structured block${sanitized.length === 1 ? '' : 's'}.`,
+      blocks: sanitized,
+      replaceUncompleted:
+        typeof parsed.replaceUncompleted === 'boolean' ? parsed.replaceUncompleted : isPlanMode
+    }
+  } catch {
+    return {
+      reply: 'The AI returned an unexpected format. Please try phrasing your request again.',
+      blocks: [],
+      replaceUncompleted: false
+    }
   }
 }
 

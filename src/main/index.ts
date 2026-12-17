@@ -7,6 +7,7 @@ import { DEFAULT_ANCHORS, DEFAULT_CATEGORIES, DEFAULT_GOALS, DEFAULT_SETTINGS } 
 import { applyStreamSwitch, closeOngoingTraces, parseStreamInput } from '@shared/streamParser'
 import { getNowMinutes, toDateKey } from '@shared/time'
 import type {
+  AIPlanRequest,
   AppBootstrap,
   AppSettings,
   Category,
@@ -23,6 +24,7 @@ import {
   generateMonthlyLetterWithAI,
   parseNaturalLogWithAI,
   planMyDayWithAI,
+  refineDayPlanWithAI,
   synthesizeAIReflection,
   synthesizeDailyReviewWithAI,
   synthesizeMonthlyReviewWithAI,
@@ -779,6 +781,17 @@ function registerIpcHandlers(): void {
       )
     }
   )
+
+  ipcMain.handle('daymark:refine-day-plan-ai', async (_e, req: AIPlanRequest) => {
+    if (!vaultService) throw new Error('Vault not initialized')
+    const [settings, categories, anchors, goals] = await Promise.all([
+      vaultService.loadSettings(),
+      vaultService.loadCategories(),
+      vaultService.loadAnchors(),
+      vaultService.loadGoals()
+    ])
+    return refineDayPlanWithAI(settings.ai, req, categories, anchors, goals, electronFetch)
+  })
 
   ipcMain.handle(
     'daymark:ask-archive-ai',

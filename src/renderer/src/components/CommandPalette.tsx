@@ -35,10 +35,9 @@ export function CommandPalette() {
     selectDate,
     toggleTheme,
     togglePlanTrack,
-    toggleTodayColumns,
     cycleFontPreset,
     applyAnchorsToDate,
-    setPlanModalOpen,
+    setRightPaneMode,
     setGuideModalOpen
   } = useDaymarkStore()
 
@@ -80,17 +79,17 @@ export function CommandPalette() {
       },
       {
         id: 'go-tomorrow',
-        label: 'View Today & Tomorrow (Plan ahead)',
+        label: 'Jump to Tomorrow (Plan ahead)',
         icon: Calendar,
         run: () => void selectDate(addDays(today, 1), true)
       },
       {
         id: 'ai-plan',
-        label: 'AI Plan My Day (Gentle Circadian Draft)',
+        label: 'Open AI Plan Co-Pilot (Draft or refine Plan)',
         icon: Sparkles,
         run: () => {
           setActiveView('today')
-          setPlanModalOpen(true)
+          setRightPaneMode('ai-plan')
         }
       },
       {
@@ -101,16 +100,10 @@ export function CommandPalette() {
       },
       {
         id: 'toggle-plan',
-        label: 'Toggle Plan vs. Actual Split Track',
+        label: 'Toggle Plan Blueprint Column',
         hint: 'S',
         icon: Columns2,
         run: () => void togglePlanTrack()
-      },
-      {
-        id: 'toggle-cols',
-        label: 'Switch 1-Day / 2-Day Canvas',
-        icon: Columns2,
-        run: () => void toggleTodayColumns()
       },
       {
         id: 'toggle-theme',

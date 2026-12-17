@@ -51,8 +51,10 @@ export interface PlanBlock {
   endMin: number
   title: string
   categoryId: string
+  subCategoryId?: string | null
   note?: string
   completed?: boolean
+  startedTraceId?: string | null
 }
 
 export interface DayRecord {
@@ -133,10 +135,12 @@ export interface AppSettings {
   snapMinutes: 5 | 15 | 30
   timelineDensity: TimelineDensity
   todayColumns: 1 | 2
-  twoDayLeftRatio: number // 0.24..0.68, default 0.40 (4:6 Previous:Today)
+  twoDayLeftRatio: number // legacy
+  planPaneRatio?: number // 0.24..0.55, default 0.38 (Plan : Actual)
   rightPaneWidth: number // 270..520px, default 340
   sidebarCollapsed?: boolean
   showPlanTrack: boolean
+  planTrackInitialized?: boolean
   nudgeIntervalMin: 0 | 60 | 120
   launchAtLogin: boolean
   closeToTray: boolean
@@ -244,7 +248,29 @@ export interface AIParsedTraceDraft {
   endMin: number
   title: string
   categoryId: string
+  subCategoryId?: string | null
   note?: string
+}
+
+export interface AIPlanMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AIPlanRequest {
+  date: string
+  instruction: string
+  history: AIPlanMessage[]
+  recentDays: DayRecord[]
+  existingDay: DayRecord
+  nowMin?: number | null
+  target: 'plan' | 'actual'
+}
+
+export interface AIPlanResponse {
+  reply: string
+  blocks: AIParsedTraceDraft[]
+  replaceUncompleted: boolean
 }
 
 export interface DaymarkAPI {
@@ -319,6 +345,7 @@ export interface DaymarkAPI {
     recentDays: DayRecord[],
     existingDay: DayRecord
   ) => Promise<AIParsedTraceDraft[]>
+  refineDayPlanAI: (req: AIPlanRequest) => Promise<AIPlanResponse>
   askArchiveAI: (days: DayRecord[], rangeLabel: string, question: string) => Promise<string>
   parseNaturalLogAI: (text: string, date: string) => Promise<AIParsedTraceDraft[]>
   generateHeadlineAI: (day: DayRecord) => Promise<string>
