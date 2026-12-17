@@ -1,17 +1,22 @@
-import { Bell, Calendar, CheckCircle2, FolderOpen, Keyboard, ShieldCheck, Sparkles, Type, XCircle } from 'lucide-react'
+import { Bell, Calendar, CheckCircle2, FolderOpen, HelpCircle, Keyboard, ShieldCheck, Sparkles, Type, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AIProviderType, AITestResult, AppSettings, FontPreset } from '@shared/types'
 import { useDaymarkStore } from '@renderer/store/useDaymarkStore'
+import { APP_VERSION, REPO_URL } from './QuickGuideModal'
 
 const SHORTCUTS = [
   { keys: '1 – 6', desc: 'Switch primary views' },
   { keys: 'Ctrl + P', desc: 'Open Command Palette (jump date / search / actions)' },
+  { keys: '[', desc: 'Collapse / expand sidebar icon rail' },
+  { keys: '?', desc: 'Open Quick Guide & Shortcuts' },
   { keys: '← / →', desc: 'Step days on Today canvas' },
   { keys: 'S', desc: 'Toggle Plan vs. Actual split lane' },
   { keys: 'T', desc: 'Return to Today' },
   { keys: 'D', desc: 'Toggle Alabaster / Warm Dusk theme' },
   { keys: 'Ctrl + K', desc: 'Open Quick Trace spotlight' },
   { keys: 'Alt + Shift + Space', desc: 'System-wide Quick Trace from any app' },
+  { keys: 'Right-Click', desc: 'Switch category & sub-category on any block' },
+  { keys: 'Del / Backspace', desc: 'Remove selected trace (with Undo toast)' },
   { keys: 'Ctrl + Z / Y', desc: 'Undo / Redo timeline changes' },
   { keys: 'Alt + Drag', desc: 'Duplicate a trace block on the timeline' },
   { keys: 'Double-Click', desc: 'Rename a trace block inline' },
@@ -54,7 +59,7 @@ const DEEPSEEK_MODELS = [
 ]
 
 export function SettingsView() {
-  const { vaultPath, hasCalendarIcs, settings, saveSettings, initializeVault, reloadSelectedDay, showToast } =
+  const { vaultPath, hasCalendarIcs, settings, saveSettings, initializeVault, reloadSelectedDay, setGuideModalOpen, showToast } =
     useDaymarkStore()
   const [draft, setDraft] = useState<AppSettings>(settings)
   const [testing, setTesting] = useState(false)
@@ -117,15 +122,45 @@ export function SettingsView() {
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header */}
       <div
-        className="shrink-0 px-6 pt-5 pb-4 border-b"
+        className="shrink-0 px-6 pt-5 pb-4 border-b flex flex-wrap items-center justify-between gap-4"
         style={{ borderColor: 'var(--border-hairline)' }}
       >
-        <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)]">
-          Settings
-        </h1>
-        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-          Local vault ownership, typography, visual calm, system tray ergonomics, and opt-in DeepSeek / AI configuration.
-        </p>
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-serif-editorial text-[24px] leading-tight text-[var(--ink-primary)]">
+              Settings
+            </h1>
+            <span
+              className="font-mono-horology text-[10.5px] px-2 py-0.5 rounded-full border"
+              style={{ borderColor: 'var(--border-hairline)', color: 'var(--ink-tertiary)' }}
+            >
+              Daymark v{APP_VERSION}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            Local vault ownership, typography, visual calm, system tray ergonomics, and opt-in DeepSeek / AI configuration.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setGuideModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            style={{ borderColor: 'var(--border-hairline)' }}
+          >
+            <HelpCircle size={13} />
+            <span>Quick Guide</span>
+          </button>
+          <a
+            href={`${REPO_URL}/issues/new/choose`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl border text-xs text-[var(--ink-secondary)] hover:text-[var(--accent-meridian)] hover:bg-[var(--bg-subtle)] transition-colors"
+            style={{ borderColor: 'var(--border-hairline)' }}
+          >
+            Beta Feedback ↗
+          </a>
+        </div>
       </div>
 
       {/* Body */}

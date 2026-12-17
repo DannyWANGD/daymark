@@ -90,30 +90,42 @@ export function generateSampleArchive(todayKey: string = toDateKey()): DayRecord
         title: isWeekend
           ? 'Reading essays & taking notes'
           : idx % 2 === 0
-            ? 'Focused build session'
-            : 'Writing & deep research',
+            ? 'Lab experiments & benchmark'
+            : 'Paper reading & research notes',
         categoryId: isWeekend ? 'mind' : 'craft',
-        subCategoryId: isWeekend ? 'mind-read' : 'craft-deep',
-        note: 'Kept distractions closed and worked on one clear thread.'
+        subCategoryId: isWeekend ? 'mind-read' : idx % 2 === 0 ? 'craft-exp' : 'craft-papers',
+        note: isWeekend
+          ? 'Annotated two long-form essays with warm tea.\nNoticed a clean analogy to our control loop.'
+          : 'Kept feeds closed and worked on one clear thread.\nReproduced baseline curve; next step is ablating step size.'
       },
       {
         startMin: 720,
-        endMin: 795,
+        endMin: 780,
         title: 'Lunch & unhurried break',
         categoryId: 'vitality',
         subCategoryId: 'vitality-meals'
       },
       {
-        startMin: 810,
-        endMin: 885,
-        title: isWeekend ? 'Errands & tidying space' : 'Messages, errands & planning',
-        categoryId: 'life',
-        subCategoryId: 'life-planning'
+        startMin: 785,
+        endMin: 825,
+        title: 'Midday nap & reset',
+        categoryId: 'vitality',
+        subCategoryId: 'vitality-nap'
       },
       {
-        startMin: 900,
-        endMin: 1035,
-        title: isWeekend ? 'Afternoon coffee with a friend' : 'Afternoon craft & iteration',
+        startMin: 840,
+        endMin: 945,
+        title: isWeekend ? 'Citywalk & wandering old lanes' : 'Coursework & core theory',
+        categoryId: isWeekend ? 'connection' : 'mind',
+        subCategoryId: isWeekend ? 'connection-citywalk' : 'mind-course',
+        note: isWeekend
+          ? 'Found a quiet bookshop near the river.\nGood light along the canal.'
+          : 'Finished Chapter 2 derivations and worked through three exercises.'
+      },
+      {
+        startMin: 960,
+        endMin: 1050,
+        title: isWeekend ? 'Coffee with a friend' : 'Afternoon engineering & iteration',
         categoryId: isWeekend ? 'connection' : 'craft',
         subCategoryId: isWeekend ? 'connection-friends' : 'craft-build'
       },

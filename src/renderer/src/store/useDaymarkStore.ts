@@ -65,6 +65,7 @@ interface DaymarkState {
   rightPaneMode: 'stream' | 'inspector'
   commandPaletteOpen: boolean
   planModalOpen: boolean
+  guideModalOpen: boolean
 
   undoStack: UndoEntry[]
   redoStack: UndoEntry[]
@@ -85,6 +86,7 @@ interface DaymarkState {
   setRightPaneMode: (mode: 'stream' | 'inspector') => void
   setCommandPaletteOpen: (open: boolean) => void
   setPlanModalOpen: (open: boolean) => void
+  setGuideModalOpen: (open: boolean) => void
 
   getDayRecord: (date: string) => DayRecord | null
   commitDayChange: (nextDay: DayRecord, recordUndo?: boolean) => Promise<void>
@@ -189,6 +191,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   rightPaneMode: 'stream',
   commandPaletteOpen: false,
   planModalOpen: false,
+  guideModalOpen: false,
 
   undoStack: [],
   redoStack: [],
@@ -445,6 +448,7 @@ export const useDaymarkStore = create<DaymarkState>((set, get) => ({
   setRightPaneMode: (mode) => set({ rightPaneMode: mode }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setPlanModalOpen: (open) => set({ planModalOpen: open }),
+  setGuideModalOpen: (open) => set({ guideModalOpen: open }),
 
   getDayRecord: (date) => {
     const { day, companionDay } = get()

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 中文内测与使用指南 (Chinese Quick Start Guide)
+    url: https://github.com/DannyWANGD/daymark/blob/main/docs/GUIDE_zh.md
+    about: 第一次打开不知道怎么用？先看这份 3 分钟图文上手教程

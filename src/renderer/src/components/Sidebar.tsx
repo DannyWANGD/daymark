@@ -3,6 +3,7 @@ import {
   Clock,
   FolderOpen,
   Grid3X3,
+  HelpCircle,
   Layers,
   PanelLeftClose,
   PanelLeftOpen,
@@ -26,6 +27,7 @@ export function Sidebar() {
     activeView,
     setActiveView,
     setCommandPaletteOpen,
+    setGuideModalOpen,
     settings,
     toggleSidebarCollapsed,
     vaultPath,
@@ -149,9 +151,18 @@ export function Sidebar() {
                 <div className="text-[11px] font-medium text-[var(--ink-secondary)] group-hover:text-[var(--ink-primary)] truncate">
                   {vaultFolderName}
                 </div>
-                <div className="text-[9.5px] text-[var(--ink-tertiary)]">100% Local JSON</div>
+                <div className="text-[9.5px] text-[var(--ink-tertiary)] truncate">Local JSON Vault</div>
               </div>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGuideModalOpen(true)}
+            className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-[var(--bg-subtle)] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] cursor-pointer shrink-0"
+            title="Quick Guide & Shortcuts (?)"
+          >
+            <HelpCircle size={14.5} strokeWidth={1.7} />
           </button>
 
           <button

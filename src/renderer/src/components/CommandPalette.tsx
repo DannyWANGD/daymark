@@ -5,6 +5,7 @@ import {
   Clock,
   Columns2,
   Grid3X3,
+  HelpCircle,
   Layers,
   Moon,
   Search,
@@ -37,7 +38,8 @@ export function CommandPalette() {
     toggleTodayColumns,
     cycleFontPreset,
     applyAnchorsToDate,
-    setPlanModalOpen
+    setPlanModalOpen,
+    setGuideModalOpen
   } = useDaymarkStore()
 
   const [query, setQuery] = useState('')
@@ -123,11 +125,12 @@ export function CommandPalette() {
         icon: Type,
         run: () => void cycleFontPreset()
       },
-      { id: 'nav-chronicle', label: 'Open Chronicle (365×24h Mosaic & Gallery)', hint: '2', icon: Grid3X3, run: () => setActiveView('chronicle') },
+      { id: 'nav-chronicle', label: 'Open Chronicle (Week / Month 30×24 / Year Atlas)', hint: '2', icon: Grid3X3, run: () => setActiveView('chronicle') },
       { id: 'nav-review', label: 'Open Review & Reflection Studio', hint: '3', icon: Activity, run: () => setActiveView('review') },
       { id: 'nav-horizons', label: 'Open Horizons (Long-Term Goals)', hint: '4', icon: Target, run: () => setActiveView('horizons') },
       { id: 'nav-categories', label: 'Open Categories, Anchors & Export', hint: '5', icon: Layers, run: () => setActiveView('pillars') },
-      { id: 'nav-settings', label: 'Open Settings', hint: '6', icon: Settings, run: () => setActiveView('settings') }
+      { id: 'nav-settings', label: 'Open Settings', hint: '6', icon: Settings, run: () => setActiveView('settings') },
+      { id: 'open-guide', label: 'Open Quick Guide & Shortcuts', hint: '?', icon: HelpCircle, run: () => setGuideModalOpen(true) }
     ]
 
     const q = query.trim().toLowerCase()

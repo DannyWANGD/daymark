@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, protocol, shell, Tray } from 'electron'
-import { existsSync, watch, type FSWatcher } from 'fs'
+import { existsSync, mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { pathToFileURL } from 'url'
 import { DEFAULT_ANCHORS, DEFAULT_CATEGORIES, DEFAULT_GOALS, DEFAULT_SETTINGS } from '@shared/defaults'
@@ -834,7 +835,9 @@ function registerIpcHandlers(): void {
 }
 
 const isSmokeTest = process.argv.includes('--smoke-test')
-const gotSingleLock = isSmokeTest ? true : app.requestSingleInstanceLock()
+const captureDocsArg = process.argv.find((a) => a.startsWith('--capture-docs='))
+const captureDocsDir = captureDocsArg ? captureDocsArg.slice('--capture-docs='.length) : null
+const gotSingleLock = isSmokeTest || Boolean(captureDocsDir) ? true : app.requestSingleInstanceLock()
 if (!gotSingleLock) {
   app.quit()
 } else {
@@ -843,7 +846,64 @@ if (!gotSingleLock) {
   })
 
   app.whenReady().then(async () => {
-    await hydrateVaultFromPointer()
+    let tempDocsVault: string | null = null
+    if (captureDocsDir) {
+      tempDocsVault = join(tmpdir(), `daymark-docs-vault-${Date.now()}`)
+      const docSvc = new VaultService(tempDocsVault)
+      await docSvc.ensureVaultStructure()
+      await docSvc.seedSampleArchive()
+      await docSvc.saveWeeklyReview({
+        kind: 'weekly',
+        periodKey: '2026-12-14_2026-12-20',
+        periodLabel: 'Dec 14 – Dec 20',
+        generatedAt: new Date().toISOString(),
+        themeTitle: 'Steadiness Through Winter Light',
+        narrative:
+          'You protected calm, distraction-free mornings for lab experiments while letting midday walks carry the afternoon transition. Notice how your clearest ideas surfaced right after stepping away from the monitor.',
+        energyChargers: [
+          'Morning walk & coffee before opening any feeds',
+          'Long uninterrupted research blocks between 09:00 and 11:30'
+        ],
+        gentleRelease: [
+          'Expecting every afternoon to match morning peak focus',
+          'Measuring a slow day by unfinished tasks instead of quiet effort'
+        ],
+        nextWeekExperiment:
+          'Keep a 20-minute screen-free stroll after lunch on three weekdays and watch how the 14:30 block feels.',
+        closingQuote: 'Steadiness is rarely dramatic; it looks like returning one quiet hour at a time.',
+        sparks: [
+          {
+            kind: 'curiosity',
+            title: 'Faraday’s Bookbinder Notebooks',
+            authorOrSource: 'Royal Institution Archive',
+            body: 'Before inventing the first electric motor, Michael Faraday taught himself physics by reading the encyclopedias he bound by hand—filling notebooks with careful diagrams rather than rushing.',
+            url: 'https://en.wikipedia.org/wiki/Michael_Faraday'
+          },
+          {
+            kind: 'story',
+            title: 'Charles Darwin’s Sandwalk',
+            authorOrSource: 'Down House, Kent',
+            body: 'Darwin structured his workday around short focused desk intervals broken by slow laps along a gravel "thinking path", stacking pebbles to count rounds without glancing at a clock.'
+          },
+          {
+            kind: 'book',
+            title: 'Four Thousand Weeks',
+            authorOrSource: 'Oliver Burkeman',
+            body: 'A liberating reminder that peace does not come from clearing an infinite to-do list, but from giving honest attention to a few worthwhile hours each day.'
+          },
+          {
+            kind: 'idea',
+            title: 'Lyubishchev’s Time Ledger',
+            authorOrSource: '56-Year Historical Experiment',
+            body: 'Biologist Alexander Lyubishchev recorded every hour of his life not to whip himself harder, but to become deeply acquainted with his real rhythm and protect creative joy.'
+          }
+        ]
+      })
+      vaultService = docSvc
+      cachedSettings = await docSvc.loadSettings()
+    } else {
+      await hydrateVaultFromPointer()
+    }
 
     // Secure local media handler: daymark-media://vault/media/2026/12/file.png
     protocol.handle('daymark-media', (request) => {
@@ -872,6 +932,67 @@ if (!gotSingleLock) {
         mainWindow.webContents.send('daymark:system-resume')
       }
     })
+
+    if (captureDocsDir) {
+      mainWindow.setSize(1360, 860)
+      mainWindow.center()
+      mainWindow.webContents.once('did-finish-load', () => {
+        setTimeout(async () => {
+          try {
+            mkdirSync(captureDocsDir, { recursive: true })
+            const snap = async (name: string) => {
+              const img = await mainWindow!.webContents.capturePage()
+              writeFileSync(join(captureDocsDir, name), img.toPNG())
+            }
+            const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+            await mainWindow!.webContents.executeJavaScript('document.fonts.ready')
+            await wait(700)
+            // 1. Today Alabaster (Light)
+            await snap('today-alabaster.png')
+            // 2. Today Warm Dusk (Dark) — press 'd'
+            await mainWindow!.webContents.executeJavaScript(
+              `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }))`
+            )
+            await wait(550)
+            await snap('today-warm-dusk.png')
+            // Switch back to Alabaster for Chronicle & Review
+            await mainWindow!.webContents.executeJavaScript(
+              `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }))`
+            )
+            await wait(400)
+            // 3. Chronicle Month 30x24h
+            await mainWindow!.webContents.executeJavaScript(
+              `window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))`
+            )
+            await wait(800)
+            await snap('chronicle-month.png')
+            // 4. Review Studio (Weekly Two-Pane Library)
+            await mainWindow!.webContents.executeJavaScript(
+              `window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true }))`
+            )
+            await wait(700)
+            await mainWindow!.webContents.executeJavaScript(
+              `[...document.querySelectorAll('button')].find(b => b.textContent && b.textContent.includes('Weekly Review'))?.click()`
+            )
+            await wait(700)
+            await snap('review-studio.png')
+            console.log('DOCS_SCREENSHOTS_CAPTURED=4')
+          } catch (err) {
+            console.error('CAPTURE_DOCS_ERR', err)
+          } finally {
+            if (tempDocsVault) {
+              try {
+                rmSync(tempDocsVault, { recursive: true, force: true })
+              } catch {
+                // ignore
+              }
+            }
+            isQuitting = true
+            app.exit(0)
+          }
+        }, 1200)
+      })
+    }
 
     if (process.argv.includes('--smoke-test')) {
       let rendererErrors = 0

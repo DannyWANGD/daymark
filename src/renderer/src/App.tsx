@@ -7,6 +7,7 @@ import { HorizonsView } from './components/HorizonsView'
 import { OnboardingView } from './components/OnboardingView'
 import { PillarsView } from './components/PillarsView'
 import { PlanMyDayModal } from './components/PlanMyDayModal'
+import { QuickGuideModal } from './components/QuickGuideModal'
 import { QuickTraceSpotlight } from './components/QuickTraceSpotlight'
 import { ReviewView } from './components/ReviewView'
 import { SettingsView } from './components/SettingsView'
@@ -42,6 +43,7 @@ function MainShell() {
     togglePlanTrack,
     toggleSidebarCollapsed,
     setCommandPaletteOpen,
+    setGuideModalOpen,
     toast,
     dismissToast
   } = useDaymarkStore()
@@ -121,6 +123,7 @@ function MainShell() {
       else if (e.key === '5') setActiveView('pillars')
       else if (e.key === '6') setActiveView('settings')
       else if (e.key === '[') void toggleSidebarCollapsed()
+      else if (e.key === '?') setGuideModalOpen(true)
       else if (e.key.toLowerCase() === 'd') void toggleTheme()
       else if (e.key.toLowerCase() === 's' && activeView === 'today') void togglePlanTrack()
       else if (e.key.toLowerCase() === 't' && activeView === 'today') void selectDate(toDateKey())
@@ -167,6 +170,7 @@ function MainShell() {
 
       <CommandPalette />
       <PlanMyDayModal />
+      <QuickGuideModal />
 
       {toast && (
         <div
